@@ -80,7 +80,7 @@ describe("ConfigurationResolver.resolve", () => {
             ALL_OPTIONS,
         );
         expect(configuration.jewelrySlot).toBe(JewelrySlot.SLOT_6_PRONG);
-        expect(configuration.metalType).toBe(MetalTypes.METAL_GOLD);
+        expect(configuration.metalType).toBe(MetalTypes.METAL_GOLD_14K);
     });
 
     it("keeps valid choices", () => {
@@ -114,20 +114,20 @@ describe("ConfigurationResolver.resolve", () => {
         const options = ConfigurationResolver.resolveOptions({
             diamondShapes: [DiamondShapes.SHAPE_OVAL],
             jewelryTypes: [JewelryType.RING],
-            metalTypes: [MetalTypes.METAL_SILVER],
+            metalTypes: [MetalTypes.METAL_PLATINUM],
         });
         const configuration = ConfigurationResolver.resolve({
             diamondShape: DiamondShapes.SHAPE_HEART,
             jewelryType: JewelryType.EARRING,
-            metalType: MetalTypes.METAL_GOLD,
+            metalType: MetalTypes.METAL_GOLD_14K,
         }, options);
         expect(configuration.diamondShape).toBe(DiamondShapes.SHAPE_OVAL);
         expect(configuration.jewelryType).toBeNull();
         expect(configuration.jewelrySlot).toBeNull();
         expect(configuration.metalType).toBeNull();
 
-        const ring = ConfigurationResolver.resolve({jewelryType: JewelryType.RING, metalType: MetalTypes.METAL_GOLD}, options);
-        expect(ring.metalType).toBe(MetalTypes.METAL_SILVER);
+        const ring = ConfigurationResolver.resolve({jewelryType: JewelryType.RING, metalType: MetalTypes.METAL_GOLD_14K}, options);
+        expect(ring.metalType).toBe(MetalTypes.METAL_PLATINUM);
     });
 });
 
@@ -140,7 +140,7 @@ describe("ConfigurationResolver.resolve, for a jewelry product", () => {
             diamondColor: DiamondColors.COLOR_COLORLESS,
             jewelryType: JewelryType.EARRING,
             jewelrySlot: JewelrySlot.SLOT_4_PRONG,
-            metalType: MetalTypes.METAL_GOLD,
+            metalType: MetalTypes.METAL_GOLD_14K,
         });
     });
 

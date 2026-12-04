@@ -38,7 +38,7 @@ export const diamondProduct: ProductConfigurationChoices<"LEI"> = {
     ],
 };
 
-/** A ring: it comes in three metals, and always with a diamond. The diamond is not restricted. */
+/** A ring: it comes in four metals, and always with a diamond. The diamond is not restricted. */
 export const ringProduct: ProductConfigurationChoices<"LEI"> = {
     currency: "LEI",
     type: "jewelry",
@@ -47,8 +47,9 @@ export const ringProduct: ProductConfigurationChoices<"LEI"> = {
             {classId: 10, choice: JewelryType.RING, label: "Engagement ring", price: {valueInCents: 120000}},
         ],
         jewelryMetalType: [
-            {classId: 11, choice: MetalTypes.METAL_SILVER, label: "Silver 925", price: 0},
-            {classId: 11, choice: MetalTypes.METAL_GOLD, label: "Gold 18k", price: {valueInCents: 180000}},
+            {classId: 11, choice: MetalTypes.METAL_GOLD_14K, label: "Gold 14k", price: {valueInCents: 140000}},
+            {classId: 11, choice: MetalTypes.METAL_GOLD_18K, label: "Gold 18k", price: {valueInCents: 180000}},
+            {classId: 11, choice: MetalTypes.METAL_GOLD_24K, label: "Gold 24k", price: {valueInCents: 230000}},
             {classId: 11, choice: MetalTypes.METAL_PLATINUM, label: "Platinum", price: {valueInCents: 240000}},
         ],
     },

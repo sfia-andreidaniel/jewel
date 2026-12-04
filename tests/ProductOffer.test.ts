@@ -41,7 +41,7 @@ const ring: ProductConfigurationChoices<string> = {
     type: "jewelry",
     jewelry: {
         jewelryType: [{classId: 10, choice: JewelryType.RING, label: "Engagement ring", price: {valueInCents: 120000}}],
-        jewelryMetalType: [{classId: 11, choice: MetalTypes.METAL_SILVER, label: "Silver 925", price: 0}],
+        jewelryMetalType: [{classId: 11, choice: MetalTypes.METAL_PLATINUM, label: "Platinum 950", price: {valueInCents: 240000}}],
     },
     otherNonRenderingAttributes: [],
 };
@@ -64,7 +64,7 @@ describe("ProductOffer", () => {
         const offer = new ProductOffer(ring);
 
         expect(offer.jewelryRequired).toBe(true);
-        expect(offer.options).toEqual({...ALL_OPTIONS, jewelryTypes: [JewelryType.RING], metalTypes: [MetalTypes.METAL_SILVER]});
+        expect(offer.options).toEqual({...ALL_OPTIONS, jewelryTypes: [JewelryType.RING], metalTypes: [MetalTypes.METAL_PLATINUM]});
     });
 
     it("offers everything of a class the shop leaves out, leaves empty, or fills with what cannot be drawn", () => {
@@ -147,7 +147,7 @@ describe("ProductOffer", () => {
         expect(total({diamondCarats: DiamondCarats.CARATS_2})).toBe("About 6.509,04 LEI");
         expect(total({diamondCarats: DiamondCarats.CARATS_5})).toBe("On demand");
         // the jewelry the diamond is previewed on is another product: it adds nothing
-        expect(total({jewelryType: JewelryType.RING, metalType: MetalTypes.METAL_GOLD}, [[434, 30023]])).toBe("2.584,50 LEI");
+        expect(total({jewelryType: JewelryType.RING, metalType: MetalTypes.METAL_GOLD_14K}, [[434, 30023]])).toBe("2.584,50 LEI");
         // an attribute the shop does not sell adds nothing either
         expect(offer.totalPrice(ConfigurationResolver.resolve({}, offer.options), [{classId: 434, attributeId: "?"}, {classId: "?", attributeId: 9293}]))
             .toBe("2.584,50 LEI");
@@ -156,7 +156,7 @@ describe("ProductOffer", () => {
     it("adds up a jewelry and its metal, and says when it all comes for free", () => {
         const offer = new ProductOffer(ring);
 
-        expect(offer.totalPrice(ConfigurationResolver.resolve({}, offer.options, true), [])).toBe("1.200 EUR");
+        expect(offer.totalPrice(ConfigurationResolver.resolve({}, offer.options, true), [])).toBe("3.600 EUR");
         expect(new ProductOffer({...ring, jewelry: {}}).totalPrice(ConfigurationResolver.resolve({}, ALL_OPTIONS, true), [])).toBe("Free");
     });
 

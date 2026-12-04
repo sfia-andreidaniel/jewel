@@ -30,8 +30,8 @@ describe("AssetLoader", () => {
 
     it("fetches and parses a JSON definition", async () => {
         fetchMock.mockResolvedValue(respond('{"name":"Gold","roughness":0.1}'));
-        await expect(AssetLoader.loadJson("/assets/textures/metals/gold.json")).resolves.toEqual({name: "Gold", roughness: 0.1});
-        expect(fetchMock).toHaveBeenCalledWith("/assets/textures/metals/gold.json");
+        await expect(AssetLoader.loadJson("/assets/textures/metals/gold-14k.json")).resolves.toEqual({name: "Gold", roughness: 0.1});
+        expect(fetchMock).toHaveBeenCalledWith("/assets/textures/metals/gold-14k.json");
     });
 
     it("fetches every URL only once", async () => {

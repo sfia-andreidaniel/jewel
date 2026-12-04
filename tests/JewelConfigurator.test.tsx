@@ -111,7 +111,7 @@ const shopRing: ProductConfigurationChoices<string> = {
         jewelryType: [{classId: 10, choice: JewelryType.RING, label: "Engagement ring", price: {valueInCents: 120000}}],
         jewelryMetalType: [
             {classId: 11, choice: MetalTypes.METAL_PLATINUM, label: "Platinum 950", price: {valueInCents: 240000}},
-            {classId: 11, choice: MetalTypes.METAL_SILVER, label: "Silver", price: 0},
+            {classId: 11, choice: MetalTypes.METAL_GOLD_18K, label: "Gold 18k", price: {valueInCents: 180000}},
         ],
     },
     otherNonRenderingAttributes: [],
@@ -222,7 +222,7 @@ describe("JewelConfigurator", () => {
         expect(optionsOf("Diamond cut")).toEqual(["Ideal"]);
         expect(optionsOf("Jewelry")).toEqual(["Diamond only", "Earring", "Ring"]);
         choose("Jewelry", "ring");
-        expect(optionsOf("Metal")).toEqual(["Gold", "Platinum", "Silver"]);
+        expect(optionsOf("Metal")).toEqual(["Gold 14k", "Gold 18k", "Gold 24k", "Platinum"]);
     });
 
     it("does not offer what it cannot draw, or the same thing twice", () => {
@@ -308,8 +308,8 @@ describe("JewelConfigurator", () => {
 
         expect(price()).toBe("3.600 EUR"); // the ring in platinum
 
-        choose("Metal", MetalTypes.METAL_SILVER);
-        expect(price()).toBe("1.200 EUR");
+        choose("Metal", MetalTypes.METAL_GOLD_18K);
+        expect(price()).toBe("3.000 EUR");
 
         rerender(<JewelConfigurator config={jewelry} calculatePrice />);
         expect(price()).toBe("Free");
@@ -335,7 +335,7 @@ describe("JewelConfigurator", () => {
 
         expect(titles()).toEqual(["Jewelry", "Setting", "Metal", "Diamond cut", "Size", "Shape", "Color"]);
         expect(optionsOf("Jewelry")).toEqual(["Engagement ring — 1.200 EUR"]); // no "Diamond only"
-        expect(optionsOf("Metal")).toEqual(["Platinum 950 — 2.400 EUR", "Silver"]);
+        expect(optionsOf("Metal")).toEqual(["Platinum 950 — 2.400 EUR", "Gold 18k — 1.800 EUR"]);
         // the diamond is the shop's other product: any that fits can be picked
         expect(optionsOf("Shape")).toHaveLength(Object.values(DiamondShapes).length);
         expect(onConfigurationChange).toHaveBeenCalledTimes(1);
@@ -385,7 +385,7 @@ describe("JewelConfigurator", () => {
         expect(optionsOf("Shape")).toEqual(["Heart", "Pear"]);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             diamond: expect.objectContaining({shape: DiamondShapes.SHAPE_HEART}),
-            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_GOLD},
+            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_GOLD_14K},
         }));
     });
 
@@ -463,14 +463,14 @@ describe("JewelConfigurator", () => {
         choose("Jewelry", "earring");
 
         expect(optionsOf("Setting")).toEqual(["6 prong", "Bezel", "Halo", "V prong tips"]);
-        expect(optionsOf("Metal")).toEqual(["Gold", "Platinum", "Silver"]);
+        expect(optionsOf("Metal")).toEqual(["Gold 14k", "Gold 18k", "Gold 24k", "Platinum"]);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
-            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_GOLD},
+            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_GOLD_14K},
         }));
         expect(lastScene().setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({
             jewelryType: JewelryType.EARRING,
             jewelrySlot: JewelrySlot.SLOT_6_PRONG,
-            metalType: MetalTypes.METAL_GOLD,
+            metalType: MetalTypes.METAL_GOLD_14K,
         }));
 
         // the setting is how the diamond is drawn on the jewelry: the shop is not told about it
@@ -479,9 +479,9 @@ describe("JewelConfigurator", () => {
         expect(onConfigurationChange).toHaveBeenCalledTimes(reported);
         expect(lastScene().setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({jewelrySlot: JewelrySlot.SLOT_HALO}));
 
-        choose("Metal", "silver");
+        choose("Metal", "platinum");
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
-            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_SILVER},
+            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_PLATINUM},
         }));
 
         choose("Jewelry", "");
@@ -507,7 +507,7 @@ describe("JewelConfigurator", () => {
         expect(picked("Setting")).toEqual(["bezel"]);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             diamond: expect.objectContaining({shape: DiamondShapes.SHAPE_HEART}),
-            jewelry: {type: JewelryType.RING, metal: MetalTypes.METAL_GOLD},
+            jewelry: {type: JewelryType.RING, metal: MetalTypes.METAL_GOLD_14K},
         }));
         expect(lastScene().setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({
             diamondShape: DiamondShapes.SHAPE_HEART,
@@ -604,10 +604,10 @@ describe("JewelConfigurator", () => {
 
         // and it is worked out again for the choices which come, and for a section which is brought back
         choose("Jewelry", JewelryType.RING);
-        expect(shares("Metal")).toEqual(["42", "66", "54"]); // "Gold", "Platinum", "Silver"
+        expect(shares("Metal")).toEqual(["66", "66", "66", "66"]); // "Gold 14k", "Gold 18k", "Gold 24k", "Platinum": as long as each other
         fireEvent.click(header("Metal"));
         fireEvent.click(header("Metal"));
-        expect(shares("Metal")).toEqual(["42", "66", "54"]);
+        expect(shares("Metal")).toEqual(["66", "66", "66", "66"]);
     });
 
     it("shows a choice whole in a tooltip while the mouse is over it, when its button is too narrow for it", () => {
@@ -884,7 +884,7 @@ describe("JewelConfigurator", () => {
                 // no jewelry is picked yet: its settings and its metals are not shown, and are counted in
                 ["Diamond only", "Earring — not for this shape", "Ring — not for this shape"],
                 ...settings,
-                ["Gold", "Platinum", "Silver"],
+                ["Gold 14k", "Gold 18k", "Gold 24k", "Platinum"],
                 ["Cu certificare — 324,54 LEI", "Fara certificare"],
                 ["None"],
             ]);
@@ -918,7 +918,7 @@ describe("JewelConfigurator", () => {
                 [], // most shapes go on nothing here
                 ["Flush"],
                 ["Tension"],
-                ["Platinum 950 — 2.400 LEI", "Silver"],
+                ["Platinum 950 — 2.400 LEI", "Gold 18k — 1.800 LEI"],
             ]);
         });
 
@@ -971,7 +971,7 @@ describe("JewelConfigurator", () => {
             expect(layout.asked).toEqual(["max-content / none", "max-content / none"]);
             expect(panel().style.width).toBe("180px");
             // with what the new product may come to show
-            expect(layout.arrays).toContainEqual(["Platinum 950 — 2.400 EUR", "Silver"]);
+            expect(layout.arrays).toContainEqual(["Platinum 950 — 2.400 EUR", "Gold 18k — 1.800 EUR"]);
             expect(layout.arrays).not.toContainEqual(["Pară — 100 LEI", "Oval — 84,50 LEI"]);
             expect(sized()).toEqual([]);
         });

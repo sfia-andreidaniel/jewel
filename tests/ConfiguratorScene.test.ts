@@ -77,7 +77,7 @@ const ring: JewelConfiguration = {
     ...loose,
     jewelryType: JewelryType.RING,
     jewelrySlot: JewelrySlot.SLOT_HALO,
-    metalType: MetalTypes.METAL_GOLD,
+    metalType: MetalTypes.METAL_GOLD_14K,
 };
 
 function makeContainer(width: number, height: number): HTMLElement {
@@ -209,7 +209,7 @@ describe("ConfiguratorScene", () => {
             "/assets/objects/jewelry/ring/ring.gltf",
             "/assets/objects/jewelry/ring/slot/halo/oval.gltf",
         ]);
-        expect(loadJson.mock.calls.map(([url]) => url)).toContain("/assets/textures/metals/gold.json");
+        expect(loadJson.mock.calls.map(([url]) => url)).toContain("/assets/textures/metals/gold-14k.json");
         expect(loadJson.mock.calls.map(([url]) => url)).toContain("/assets/textures/diamonds/colorless.json");
         expect(world.children[0].getObjectByName("head")?.children).toHaveLength(2);
     });

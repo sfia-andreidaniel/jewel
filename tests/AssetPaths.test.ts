@@ -27,8 +27,8 @@ describe("AssetPaths", () => {
     });
 
     it("accepts a prefix with trailing slashes, or none at all", () => {
-        expect(new AssetPaths("https://cdn.example.com/assets//").metal(MetalTypes.METAL_GOLD))
-            .toBe("https://cdn.example.com/assets/textures/metals/gold.json");
-        expect(new AssetPaths("").metal(MetalTypes.METAL_GOLD)).toBe("/textures/metals/gold.json");
+        expect(new AssetPaths("https://cdn.example.com/assets//").metal(MetalTypes.METAL_GOLD_14K))
+            .toBe("https://cdn.example.com/assets/textures/metals/gold-14k.json");
+        expect(new AssetPaths("").metal(MetalTypes.METAL_GOLD_14K)).toBe("/textures/metals/gold-14k.json");
     });
 });
