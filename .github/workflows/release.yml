@@ -1,0 +1,79 @@
+name: Release
+
+# Every push to main (a merge or a direct commit) is released: tested, built, published as an npm
+# package on GitHub Packages, and tagged with a GitHub release that carries the assets as a zip.
+on:
+  push:
+    branches: [main]
+
+# One release at a time, in push order: each one takes the version after the previous one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the tag and the GitHub release
+  packages: write # the npm package
+
+# bash with `-o pipefail`: a step fails when any command of a pipe fails
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: "@${{ github.repository_owner }}"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm test
+
+      # The latest vX.Y.Z tag with its patch segment incremented (tools/release/ReleaseVersion.ts).
+      # The version is only written into this checkout: nothing is committed back to main.
+      - name: Pick the version
+        id: version
+        run: |
+          version=$(git ls-remote --tags --refs origin | node tools/release/next-version.ts)
+          npm pkg set "version=$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build
+        run: pnpm build
+
+      # The package holds dist/ only (the compiled library and its single .d.ts file), not the assets.
+      # A version that is already there is left alone, so a failed run can be run again.
+      - name: Publish the npm package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          name=$(npm pkg get name | tr -d '"')
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+            echo "$name@$VERSION is already published"
+          else
+            npm publish
+          fi
+
+      - name: Release the assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          zip -r -q jewel-assets.zip assets
+          gh release create "v$VERSION" jewel-assets.zip --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes

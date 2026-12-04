@@ -12,7 +12,8 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "demo", "vite.config.ts"]
+  "include": ["src", "tests", "demo", "tools", "vite.config.ts", "rolldown.types.config.ts"]
 }
