@@ -281,6 +281,54 @@ describe("ConfiguratorScene", () => {
         expect(camera.position.length()).toBeCloseTo(closest * 2.4);
     });
 
+    it("moves the jewel to the middle of what is left when the bottom of the canvas is covered, and keeps it inside", async () => {
+        const {scene, world, camera, frame} = setup(800, 600);
+        await scene.setConfiguration(loose);
+        const radius = radiusOf(world.children[0]);
+        const whole = Math.tan(halfAngles(camera).vertical);
+        /** How far above the middle of the canvas the middle of the jewel is, in pixels. */
+        const lifted = () => {
+            camera.updateMatrixWorld();
+            return new Vector3().project(camera).y * 300;
+        };
+        const settle = () => {
+            for (let i = 0; i < 60; i++) {
+                frame();
+            }
+        };
+        const uncovered = camera.position.length();
+        expect(lifted()).toBeCloseTo(0);
+
+        // the 200 pixels at the bottom are covered: the jewel gets there over a few frames
+        scene.setBottomInset(200);
+        frame();
+        expect(lifted()).toBeCloseTo(25);
+        frame();
+        expect(lifted()).toBeCloseTo(43.75);
+        settle();
+        // 400 pixels are left, the jewel is in the middle of them: 100 above the middle of the canvas
+        expect(lifted()).toBeCloseTo(100);
+        // and it is as large in them as it was in the whole canvas: 1.2 times further than where it touches their edge
+        expect(camera.position.length() * Math.sin(Math.atan(whole * 400 / 600))).toBeCloseTo(radius * 1.2);
+        expect(camera.position.length()).toBeGreaterThan(uncovered);
+
+        // a canvas that changes size keeps what is covered
+        scene.resize();
+        expect(lifted()).toBeCloseTo(100);
+
+        // when more than half is covered, the jewel takes the half at the top
+        scene.setBottomInset(550);
+        settle();
+        expect(lifted()).toBeCloseTo(150);
+        expect(camera.position.length() * Math.sin(Math.atan(whole / 2))).toBeCloseTo(radius * 1.2);
+
+        // nothing is covered any more (less than nothing is nothing): the jewel is back where it was
+        scene.setBottomInset(-10);
+        settle();
+        expect(lifted()).toBeCloseTo(0);
+        expect(camera.position.length()).toBeCloseTo(uncovered);
+    });
+
     it("turns continuously only while auto-rotation is on", async () => {
         const {scene, camera, frame} = setup();
         await scene.setConfiguration(loose);

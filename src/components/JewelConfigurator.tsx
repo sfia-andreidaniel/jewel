@@ -13,7 +13,9 @@ import {JewelryType} from "../types/JewelryType";
 import {MetalTypes} from "../types/MetalTypes";
 import {IDENTITY, ProductConfigurationChoices} from "../types/ProductConfigurationChoices";
 import {ProductConfigurationEmitEventType} from "../types/ProductConfigurationEmitEventType";
+import {LightIcon} from "./LightIcon";
 import {SectionIcon, SectionIconName} from "./SectionIcon";
+import {SwitchIcon} from "./SwitchIcon";
 import {STYLES} from "./styles";
 
 export interface JewelConfiguratorProps {
@@ -264,14 +266,21 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     const hostIsFixed = BACKGROUNDS.some(({color}) => color === normalizeHex(hostBackground));
     const backgrounds = BACKGROUNDS.filter(({color}) => color !== null || !hostIsFixed);
     const id = useId();
+    /** A mouse is over the configurator. */
+    const [hovered, setHovered] = useState(false);
     /** A finger is, or just was, on the configurator: there is no hover on a touch screen. */
     const [touched, setTouched] = useState(false);
+    /** The keyboard is on a control of the control bar. */
+    const [controlsFocused, setControlsFocused] = useState(false);
+    // out of the way until asked for: by a mouse over the configurator, a finger on it, or the keyboard
+    const controlsOpen = hovered || touched || controlsFocused;
     const touchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const [tooltip, setTooltip] = useState<Tooltip | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const viewport = useRef<HTMLDivElement>(null);
+    const controls = useRef<HTMLDivElement>(null);
     const scene = useRef<ConfiguratorScene | null>(null);
     const onChange = useRef(props.onConfigurationChange);
     onChange.current = props.onConfigurationChange;
@@ -314,7 +323,7 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     // so does the tooltip of the choice that was touched last
     const onTouch = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === "mouse") {
-            return; // a mouse hovers: CSS takes care of it
+            return; // a mouse hovers: it is over the configurator before it is pressed
         }
         clearTimeout(touchTimer.current);
         if (event.type === "pointerdown") {
@@ -355,6 +364,8 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
         const observer = new ResizeObserver(() => {
             created.resize();
             fit.current();
+            // the control bar may now be on more lines, or fewer
+            cover.current();
         });
         observer.observe(container);
         return () => {
@@ -387,6 +398,19 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     useEffect(() => {
         scene.current?.setBackgroundColor(backgroundColor);
     }, [backgroundColor, assetsStaticFolderPrefix]);
+
+    // The control bar lies over the bottom of the scene while it is open. The scene is told how
+    // much of it: the jewel moves to the middle of what the bar leaves, and comes back when the
+    // bar goes. The bar is as high closed as it is open: it is only unseen.
+    const coverScene = () => {
+        const covered = controlsOpen
+            ? (viewport.current as HTMLDivElement).getBoundingClientRect().bottom - (controls.current as HTMLDivElement).getBoundingClientRect().top
+            : 0;
+        scene.current?.setBottomInset(covered);
+    };
+    const cover = useRef(coverScene);
+    cover.current = coverScene;
+    useEffect(coverScene, [controlsOpen, assetsStaticFolderPrefix]);
 
     /** Where the tooltip of this control goes. The property panel is to the left of the stage: so are the tooltips of its choices. */
     const place = (text: string, element: Element): Tooltip => {
@@ -592,9 +616,11 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
 
     return (
         <div
-            className={`jewel-configurator${touched ? " jewel-configurator--touched" : ""}`}
+            className={`jewel-configurator${controlsOpen ? " jewel-configurator--controls-open" : ""}`}
             // the backdrop of the scene, behind the property panel too: the panel only darkens it
             style={{backgroundColor}}
+            onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+            onPointerLeave={() => setHovered(false)}
             onPointerDown={onTouch}
             onPointerUp={onTouch}
             onPointerCancel={onTouch}
@@ -664,7 +690,13 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
                                 {tooltip.text}
                             </div>
                         )}
-                        <div className="jewel-configurator__controls">
+                        <div
+                            className="jewel-configurator__controls"
+                            ref={controls}
+                            // with the keyboard only: what a mouse or a finger pressed has the focus too, and keeps it
+                            onFocus={(event) => setControlsFocused(event.target.matches(":focus-visible"))}
+                            onBlur={() => setControlsFocused(false)}
+                        >
                             <Ribbon title="Camera">
                                 <button type="button" aria-label="Rotate left" {...tip("Rotate Left")} onClick={() => scene.current?.rotateBy(-ROTATE_STEP)}>⟲</button>
                                 <button type="button" aria-label="Rotate right" {...tip("Rotate Right")} onClick={() => scene.current?.rotateBy(ROTATE_STEP)}>⟳</button>
@@ -672,25 +704,29 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
                                 <button type="button" aria-label="Zoom in" {...tip("Zoom In")} onClick={() => scene.current?.zoomBy(ZOOM_STEP)}>+</button>
                                 <label className="jewel-configurator__check">
                                     <input type="checkbox" checked={autoRotate} onChange={(event) => setAutoRotate(event.target.checked)} />
+                                    <SwitchIcon name="rotation" />
                                     360° rotation
                                 </label>
                             </Ribbon>
                             <Ribbon title="Light">
                                 <div className="jewel-configurator__light" role="radiogroup" aria-label="Light position">
                                     {LIGHT_POSITIONS.map((position) => (
-                                        <input
-                                            key={position}
-                                            type="radio"
-                                            name={`${id}-light`}
-                                            aria-label={`Light from the ${position.replace("-", " ")}`}
-                                            {...tip(`${titleCase(position)} Light`)}
-                                            checked={lightPosition === position}
-                                            onChange={() => setLightPosition(position)}
-                                        />
+                                        <span key={position} className="jewel-configurator__lamp">
+                                            <input
+                                                type="radio"
+                                                name={`${id}-light`}
+                                                aria-label={`Light from the ${position.replace("-", " ")}`}
+                                                {...tip(`${titleCase(position)} Light`)}
+                                                checked={lightPosition === position}
+                                                onChange={() => setLightPosition(position)}
+                                            />
+                                            <LightIcon position={position} />
+                                        </span>
                                     ))}
                                 </div>
                                 <label className="jewel-configurator__check">
                                     <input type="checkbox" checked={ambientLight} onChange={(event) => setAmbientLight(event.target.checked)} />
+                                    <SwitchIcon name="ambient-light" />
                                     Ambient light
                                 </label>
                             </Ribbon>

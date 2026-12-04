@@ -286,7 +286,16 @@ export const STYLES = `
     position: absolute;
     top: 8px;
     left: 8px;
-    background: var(--jc-surface);
+    /* dark over the scene, like the property panel it shows and hides: what it says is light */
+    color: #fff;
+    background: rgba(0, 0, 0, 0.5);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+.jewel-configurator .jewel-configurator__toggle:hover {
+    background: rgba(0, 0, 0, 0.65);
+}
+.jewel-configurator .jewel-configurator__toggle:focus-visible {
+    outline-color: #8fb8ff;
 }
 .jewel-configurator__controls {
     position: absolute;
@@ -297,8 +306,12 @@ export const STYLES = `
     /* the ribbons are 2px apart, across and down: that is where their dividers go */
     gap: 2px;
     max-width: calc(100% - 16px);
+    /* in a configurator too small for it, it stays inside and scrolls */
+    max-height: calc(100% - 16px);
     /* clips the dividers that are not between two ribbons, see below */
-    overflow: hidden;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
     /* dark over the scene, like the property panel: what it holds is light */
     color: #fff;
     background: rgba(0, 0, 0, 0.5);
@@ -306,19 +319,16 @@ export const STYLES = `
     border-radius: 10px;
     backdrop-filter: blur(8px);
     --jc-divider: #6b6b73;
-    /* out of the way until asked for: on hover with a mouse, on touch without one */
+    /*
+     * Out of the way until asked for: by a mouse over the configurator, a finger on it, or the
+     * keyboard on one of its controls. The configurator says when, as it also moves the jewel out
+     * from under the bar then.
+     */
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.15s ease;
 }
-@media (hover: hover) {
-    .jewel-configurator:hover .jewel-configurator__controls {
-        opacity: 1;
-        pointer-events: auto;
-    }
-}
-.jewel-configurator--touched .jewel-configurator__controls,
-.jewel-configurator__controls:has(:focus-visible) {
+.jewel-configurator--controls-open .jewel-configurator__controls {
     opacity: 1;
     pointer-events: auto;
 }
@@ -350,12 +360,61 @@ export const STYLES = `
     align-items: center;
     gap: 4px;
     min-height: 28px;
+    /*
+     * The controls, with what they say and the room between them, are one and a half times the
+     * size they are written in here: a button is 42px, and nothing is under 32px, the least a
+     * finger needs. The bar around them, and the titles of its ribbons, are not.
+     */
+    zoom: 1.5;
 }
+/*
+ * Four lamps, each in the corner its light comes from and turned to the middle of the four. The
+ * one which is lit is where the jewel is lit from; the others are off, and dim. A lamp is 32px
+ * each way once the bar has zoomed it, the least a finger needs.
+ */
 .jewel-configurator__light {
     display: grid;
-    grid-template-columns: repeat(2, 16px);
-    grid-template-rows: repeat(2, 13px);
-    gap: 2px;
+    grid-template-columns: repeat(2, calc(32px / 1.5));
+    grid-template-rows: repeat(2, calc(32px / 1.5));
+}
+.jewel-configurator__lamp {
+    position: relative;
+    color: rgba(255, 255, 255, 0.5);
+    border-radius: 3px;
+}
+.jewel-configurator__lamp:hover {
+    color: #fff;
+}
+.jewel-configurator__lamp:has(input:checked) {
+    color: #ffcf40;
+    filter: drop-shadow(0 0 2px rgba(255, 207, 64, 0.8));
+}
+/* the radio button itself is unseen, so the lamp wears its focus ring */
+.jewel-configurator__lamp:has(input:focus-visible) {
+    outline: 2px solid #8fb8ff;
+    outline-offset: 1px;
+}
+.jewel-configurator__lamp svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.jewel-configurator__lamp-shade {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+/* only a lamp which is lit has rays */
+.jewel-configurator__lamp-rays {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+    stroke-linecap: round;
+    opacity: 0;
+}
+.jewel-configurator__lamp:has(input:checked) .jewel-configurator__lamp-rays {
+    opacity: 1;
 }
 .jewel-configurator__controls button {
     color: #fff;
@@ -368,24 +427,15 @@ export const STYLES = `
 .jewel-configurator__controls button:focus-visible, .jewel-configurator__controls input:focus-visible {
     outline-color: #8fb8ff;
 }
-.jewel-configurator__light input {
-    appearance: none;
+/* the radio button itself is the whole face of the lamp, unseen */
+.jewel-configurator__lamp input {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     margin: 0;
-    background: #2a2a30;
-    /* tells it from the bar, which is dark too */
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 3px;
+    opacity: 0;
     cursor: pointer;
-}
-.jewel-configurator__light input:hover {
-    background: #55555e;
-}
-.jewel-configurator__light input:checked {
-    background: #fff3c4;
-    border-color: #d9a400;
-    box-shadow: 0 0 0 1px #d9a400, 0 0 6px #ffcf40;
 }
 .jewel-configurator__backgrounds {
     display: flex;
@@ -394,8 +444,9 @@ export const STYLES = `
 }
 .jewel-configurator__backgrounds input {
     appearance: none;
-    width: 18px;
-    height: 18px;
+    /* 32px each way once the bar has zoomed it, as a lamp is */
+    width: calc(32px / 1.5);
+    height: calc(32px / 1.5);
     margin: 0;
     border: 1px solid rgba(255, 255, 255, 0.5);
     border-radius: 3px;
@@ -421,14 +472,72 @@ export const STYLES = `
 .jewel-configurator__tooltip--below {
     transform: translateY(6px);
 }
+/*
+ * A switch of the bar: a checkbox drawn as what it switches, and what it says. The drawing is
+ * dim while the switch is off and lit while it is on, the way a lamp of the light picker is.
+ */
 .jewel-configurator__check {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 4px;
+    /* as high as a button of the bar: all of it is the checkbox, to a finger */
+    min-height: 28px;
     padding: 0 4px;
+    /* what it says is not a control: it stays the size of the text of the configurator, 12px once the bar has zoomed it */
+    font-size: 8px;
     white-space: nowrap;
+    border-radius: 4px;
     cursor: pointer;
     user-select: none;
+}
+/* the checkbox itself is the whole face of the switch, unseen: the switch wears its focus ring */
+.jewel-configurator__check input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+}
+.jewel-configurator__check:has(input:focus-visible) {
+    outline: 2px solid #8fb8ff;
+    outline-offset: 1px;
+}
+/* 32px each way once the bar has zoomed it, as a lamp is */
+.jewel-configurator__check svg {
+    flex: 0 0 auto;
+    width: calc(32px / 1.5);
+    height: calc(32px / 1.5);
+    color: rgba(255, 255, 255, 0.5);
+}
+.jewel-configurator__check:hover svg {
+    color: #fff;
+}
+.jewel-configurator__check:has(input:checked) svg {
+    color: #ffcf40;
+    filter: drop-shadow(0 0 2px rgba(255, 207, 64, 0.8));
+}
+.jewel-configurator__switch-body {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+.jewel-configurator__switch-lines, .jewel-configurator__switch-rays {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+/* only a switch which is on has them */
+.jewel-configurator__switch-rays {
+    opacity: 0;
+}
+.jewel-configurator__check:has(input:checked) .jewel-configurator__switch-rays {
+    opacity: 1;
 }
 .jewel-configurator__corner {
     position: absolute;
@@ -451,8 +560,10 @@ export const STYLES = `
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
-    background: var(--jc-surface);
-    border: 1px solid var(--jc-border);
+    /* dark over the scene too, lighter than the options button: it is read, not pressed */
+    color: #fff;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 14px;
     backdrop-filter: blur(8px);
 }

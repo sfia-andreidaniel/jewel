@@ -45,6 +45,8 @@ const INITIAL_ZOOM = 1.2;
 /** How far the camera may back away, as a multiple of the closest allowed distance. */
 const MAX_ZOOM_OUT = 3;
 const INITIAL_VIEW = new Vector3(0.55, 0.62, 1).normalize();
+/** How much of the way to where it is going the jewel moves in a frame, when what covers the canvas changes. */
+const INSET_EASING = 0.25;
 const UP = new Vector3(0, 1, 0);
 /** Where the light sits for each position: [degrees to the viewer's right, degrees above the jewel]. */
 const LIGHT_ANGLES: Record<LightPosition, [number, number]> = {
@@ -75,6 +77,12 @@ export class ConfiguratorScene {
     private radius = 1;
     /** Closest camera distance at which that sphere still fits the canvas. */
     private fitDistance = 1;
+    /** The size of the canvas, in CSS pixels. */
+    private width = 1;
+    private height = 1;
+    /** How much of the bottom of the canvas is covered, in CSS pixels: what was asked for, and where the view is on its way there. */
+    private bottomInset = 0;
+    private shownInset = 0;
     /** Direction of the light, in radians: to the viewer's right, and above the jewel. */
     private lightAzimuth = 0;
     private lightElevation = 0;
@@ -183,12 +191,21 @@ export class ConfiguratorScene {
         this.controls.update();
     }
 
+    /**
+     * Tells the scene that something covers the bottom of the canvas, `pixels` high (0: nothing
+     * does). The jewel moves to the middle of what is left, and is kept inside it; it gets there
+     * over a few frames. When more than half of the canvas is covered, the jewel takes the half
+     * at the top: it is not made to fit in next to nothing.
+     */
+    public setBottomInset(pixels: number): void {
+        this.bottomInset = Math.max(0, pixels);
+    }
+
     /** Fits the canvas to the container; call whenever the container changes size. */
     public resize(): void {
-        const width = Math.max(1, this.container.clientWidth);
-        const height = Math.max(1, this.container.clientHeight);
-        this.renderer.setSize(width, height, false);
-        this.camera.aspect = width / height;
+        this.width = Math.max(1, this.container.clientWidth);
+        this.height = Math.max(1, this.container.clientHeight);
+        this.renderer.setSize(this.width, this.height, false);
         this.frame();
     }
 
@@ -203,6 +220,12 @@ export class ConfiguratorScene {
     }
 
     private readonly render = (): void => {
+        const left = this.bottomInset - this.shownInset;
+        if (left !== 0) {
+            // most of the way in a few frames, and all of it once it is less than a pixel away
+            this.shownInset = Math.abs(left) < 1 ? this.bottomInset : this.shownInset + left * INSET_EASING;
+            this.frame();
+        }
         this.controls.update();
         // the lamp of the environment hangs on +Z: swing it to its place beside the viewer, so
         // the light stays put on screen while the jewel turns under it
@@ -270,13 +293,21 @@ export class ConfiguratorScene {
      * Recomputes the zoom range for the current model and canvas: the camera can never get
      * closer than the distance at which the model's bounding sphere exactly fits the canvas,
      * so the model cannot outgrow it. The current zoom level is kept.
+     *
+     * When the bottom of the canvas is covered, the canvas is what is left of it: the picture is
+     * moved up by half of what is covered, which puts the model in the middle of the rest, and
+     * the model is kept inside that.
      */
     private frame(): void {
-        const {camera, controls} = this;
+        const {camera, controls, width, height} = this;
         const zoom = camera.position.length() / this.fitDistance;
-        const vertical = MathUtils.degToRad(camera.fov) / 2;
-        const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+        const covered = Math.min(this.shownInset, height / 2);
+        const whole = Math.tan(MathUtils.degToRad(camera.fov) / 2);
+        const vertical = Math.atan(whole * (height - covered) / height);
+        const horizontal = Math.atan(whole * width / height);
         this.fitDistance = this.radius / Math.sin(Math.min(vertical, horizontal));
+        // the camera still looks at the model: only the window it is seen through moves down
+        camera.setViewOffset(width, height, 0, covered / 2, width, height);
 
         controls.minDistance = this.fitDistance;
         controls.maxDistance = this.fitDistance * MAX_ZOOM_OUT;

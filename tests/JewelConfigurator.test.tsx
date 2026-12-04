@@ -27,6 +27,7 @@ interface FakeScene {
     setBackgroundColor: ReturnType<typeof vi.fn>;
     setLightPosition: ReturnType<typeof vi.fn>;
     setAmbientLight: ReturnType<typeof vi.fn>;
+    setBottomInset: ReturnType<typeof vi.fn>;
     zoomBy: ReturnType<typeof vi.fn>;
     rotateBy: ReturnType<typeof vi.fn>;
     resize: ReturnType<typeof vi.fn>;
@@ -43,6 +44,7 @@ vi.mock("../src/scene/ConfiguratorScene", () => ({
         public setBackgroundColor = vi.fn();
         public setLightPosition = vi.fn();
         public setAmbientLight = vi.fn();
+        public setBottomInset = vi.fn();
         public zoomBy = vi.fn();
         public rotateBy = vi.fn();
         public resize = vi.fn();
@@ -1063,6 +1065,46 @@ describe("JewelConfigurator", () => {
         expect(lastScene().setConfiguration).toHaveBeenCalledTimes(1);
     });
 
+    it("draws each light as a lamp in its corner, turned to the middle of the four", () => {
+        render(<JewelConfigurator config={diamond} />);
+        const lamp = (name: string) => light(name).nextElementSibling as SVGElement;
+        const turned = (name: string) => lamp(name).firstElementChild?.getAttribute("transform") ?? null;
+
+        expect(["top left", "top right", "bottom left", "bottom right"].map((name) => [lamp(name).getAttribute("data-lamp"), turned(name)])).toEqual([
+            [LightPosition.TOP_LEFT, null], // the lamp as it is drawn
+            [LightPosition.TOP_RIGHT, "translate(16 0) scale(-1 1)"], // turned over, left to right
+            [LightPosition.BOTTOM_LEFT, "translate(0 16) scale(1 -1)"], // top to bottom
+            [LightPosition.BOTTOM_RIGHT, "translate(16 16) scale(-1 -1)"], // both
+        ]);
+        for (const name of ["top left", "top right", "bottom left", "bottom right"]) {
+            // the radio button says what it is: the drawing is for the eyes only
+            expect(lamp(name).getAttribute("aria-hidden")).toBe("true");
+            expect(lamp(name).getAttribute("viewBox")).toBe("0 0 16 16");
+            expect(lamp(name).querySelector(".jewel-configurator__lamp-shade")).not.toBeNull();
+            expect(lamp(name).querySelector(".jewel-configurator__lamp-rays")).not.toBeNull();
+            expect(light(name).parentElement?.className).toBe("jewel-configurator__lamp");
+        }
+    });
+
+    it("draws its two checkboxes as what they switch: the rotation and the ambient light", () => {
+        render(<JewelConfigurator config={diamond} />);
+
+        for (const [name, drawn] of [["360° rotation", "rotation"], ["Ambient light", "ambient-light"]]) {
+            const checkbox = screen.getByRole("checkbox", {name});
+            const icon = checkbox.nextElementSibling as SVGElement;
+            // the checkbox and what it says are still there: the drawing is for the eyes only
+            expect(checkbox.parentElement?.className).toBe("jewel-configurator__check");
+            expect(checkbox.parentElement?.textContent).toBe(name);
+            expect(icon.getAttribute("data-switch")).toBe(drawn);
+            expect(icon.getAttribute("aria-hidden")).toBe("true");
+            expect(icon.getAttribute("viewBox")).toBe("0 0 16 16");
+            // what is there on or off, and what only shows while it is on
+            expect(icon.querySelector(".jewel-configurator__switch-body")).not.toBeNull();
+            expect(icon.querySelector(".jewel-configurator__switch-lines")).not.toBeNull();
+            expect(icon.querySelector(".jewel-configurator__switch-rays")).not.toBeNull();
+        }
+    });
+
     it("has a checkbox that switches the ambient light on and off", () => {
         const onConfigurationChange = vi.fn();
         render(<JewelConfigurator config={diamond} onConfigurationChange={onConfigurationChange} />);
@@ -1107,7 +1149,7 @@ describe("JewelConfigurator", () => {
             const {container} = render(<JewelConfigurator config={diamond} />);
             const root = container.querySelector(".jewel-configurator") as HTMLElement;
             const canvas = container.querySelector(".jewel-configurator__viewport") as HTMLElement;
-            const shown = () => root.classList.contains("jewel-configurator--touched");
+            const shown = () => root.classList.contains("jewel-configurator--controls-open");
             const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
             expect(shown()).toBe(false);
 
@@ -1140,6 +1182,76 @@ describe("JewelConfigurator", () => {
         }
     });
 
+    it("shows the control bar while a mouse is over the configurator", () => {
+        const {container} = render(<JewelConfigurator config={diamond} />);
+        const root = container.querySelector(".jewel-configurator") as HTMLElement;
+        const shown = () => root.classList.contains("jewel-configurator--controls-open");
+        expect(shown()).toBe(false);
+
+        fireEvent.pointerEnter(root, {pointerType: "mouse"});
+        expect(shown()).toBe(true);
+        fireEvent.pointerLeave(root, {pointerType: "mouse"});
+        expect(shown()).toBe(false);
+
+        // a finger does not hover: the bar waits for it to touch the configurator
+        fireEvent.pointerEnter(root, {pointerType: "touch"});
+        expect(shown()).toBe(false);
+    });
+
+    it("shows the control bar while the keyboard is on one of its controls", () => {
+        const {container} = render(<JewelConfigurator config={diamond} />);
+        const root = container.querySelector(".jewel-configurator") as HTMLElement;
+        const shown = () => root.classList.contains("jewel-configurator--controls-open");
+        const zoom = screen.getByRole("button", {name: "Zoom in"});
+        const matches = vi.spyOn(zoom, "matches");
+
+        // what a mouse or a finger pressed has the focus too: that does not keep the bar there
+        matches.mockReturnValue(false);
+        act(() => zoom.focus());
+        expect(matches).toHaveBeenLastCalledWith(":focus-visible");
+        expect(shown()).toBe(false);
+        act(() => zoom.blur());
+
+        matches.mockReturnValue(true);
+        act(() => zoom.focus());
+        expect(shown()).toBe(true);
+        act(() => zoom.blur());
+        expect(shown()).toBe(false);
+    });
+
+    it("moves the jewel out from under the control bar while the bar is open", () => {
+        const {container, rerender} = render(<JewelConfigurator config={diamond} assetsStaticFolderPrefix="/a" />);
+        const root = container.querySelector(".jewel-configurator") as HTMLElement;
+        const place = (element: Element, top: number, height: number) =>
+            vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 400, height));
+        // a stage from 50 to 350 down the page, and a bar over its last 100 pixels but 8
+        place(container.querySelector(".jewel-configurator__viewport") as Element, 50, 300);
+        const bar = place(container.querySelector(".jewel-configurator__controls") as Element, 250, 92);
+        // closed, the bar covers nothing
+        expect(lastScene().setBottomInset.mock.calls).toEqual([[0]]);
+
+        // the scene is told how much of its bottom the bar covers, from the top of the bar down
+        fireEvent.pointerEnter(root, {pointerType: "mouse"});
+        expect(lastScene().setBottomInset).toHaveBeenLastCalledWith(100);
+
+        // a stage that changes size may have a bar on more lines
+        bar.mockReturnValue(new DOMRect(0, 200, 400, 142));
+        (world.observers[0] as FakeResizeObserver).callback();
+        expect(lastScene().setBottomInset).toHaveBeenLastCalledWith(150);
+
+        // a scene which is built again is told too
+        rerender(<JewelConfigurator config={diamond} assetsStaticFolderPrefix="/b" />);
+        expect(scenes()).toHaveLength(2);
+        expect(lastScene().setBottomInset.mock.calls).toEqual([[150]]);
+
+        fireEvent.pointerLeave(root, {pointerType: "mouse"});
+        expect(lastScene().setBottomInset).toHaveBeenLastCalledWith(0);
+
+        // a finger opens the bar too
+        fireEvent.pointerDown(root, {pointerType: "touch"});
+        expect(lastScene().setBottomInset).toHaveBeenLastCalledWith(150);
+    });
+
     it("leaves the control bar to hovering when a mouse is used", () => {
         const {container} = render(<JewelConfigurator config={diamond} />);
         const root = container.querySelector(".jewel-configurator") as HTMLElement;
@@ -1147,7 +1259,7 @@ describe("JewelConfigurator", () => {
         fireEvent.pointerDown(root, {pointerType: "mouse"});
         fireEvent.pointerUp(root, {pointerType: "mouse"});
 
-        expect(root.classList.contains("jewel-configurator--touched")).toBe(false);
+        expect(root.classList.contains("jewel-configurator--controls-open")).toBe(false);
     });
 
     it("stops waiting to hide the control bar when it is removed from the page", () => {
