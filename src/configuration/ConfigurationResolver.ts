@@ -64,23 +64,54 @@ export class ConfigurationResolver {
         );
     }
 
+    /** The diamond shapes (out of the offered ones) that can be mounted on this jewelry type. */
+    public static getCompatibleDiamondShapes(jewelryType: JewelryType, diamondShapes: DiamondShapes[]): DiamondShapes[] {
+        return diamondShapes.filter(
+            (diamondShape) => ConfigurationResolver.getCompatibleSlots(diamondShape, jewelryType).length > 0,
+        );
+    }
+
+    /** The jewelry types (out of the offered ones) at least one of the offered diamond shapes can be mounted on. */
+    public static getMountableJewelryTypes(jewelryTypes: JewelryType[], diamondShapes: DiamondShapes[]): JewelryType[] {
+        return jewelryTypes.filter(
+            (jewelryType) => ConfigurationResolver.getCompatibleDiamondShapes(jewelryType, diamondShapes).length > 0,
+        );
+    }
+
     /**
      * Completes and corrects a (possibly partial or outdated) selection. Anything missing or
-     * not allowed falls back to the first allowed value; a jewelry type the diamond cannot be
-     * mounted on is dropped, leaving the bare diamond.
+     * not allowed falls back to the first allowed value.
+     *
+     * Which side gives way depends on the product. For a diamond (`jewelryRequired` is off) the
+     * jewelry is optional: one the diamond cannot be mounted on is dropped, leaving the bare
+     * diamond. For a jewelry there is always a jewelry type, and the diamond follows it: a shape
+     * that does not fit is replaced by one that does.
      */
-    public static resolve(selection: Partial<JewelConfiguration>, options: JewelConfigurationOptions): JewelConfiguration {
-        const diamondShape = pick<DiamondShapes>(selection.diamondShape, options.diamondShapes);
+    public static resolve(
+        selection: Partial<JewelConfiguration>,
+        options: JewelConfigurationOptions,
+        jewelryRequired = false,
+    ): JewelConfiguration {
+        let jewelryType = selection.jewelryType ?? null;
+        let diamondShapes = options.diamondShapes;
+        if (jewelryRequired) {
+            const mountable = ConfigurationResolver.getMountableJewelryTypes(options.jewelryTypes, diamondShapes);
+            if (mountable.length > 0) {
+                jewelryType = pick<JewelryType>(jewelryType, mountable);
+                diamondShapes = ConfigurationResolver.getCompatibleDiamondShapes(jewelryType, diamondShapes);
+            }
+        }
+
+        const diamondShape = pick<DiamondShapes>(selection.diamondShape, diamondShapes);
         const diamond = {
             diamondCut: pick<DiamondCuts>(selection.diamondCut, options.diamondCuts),
             diamondCarats: pick<DiamondCarats>(selection.diamondCarats, options.diamondCarats),
             diamondShape,
             diamondColor: pick<DiamondColors>(selection.diamondColor, options.diamondColors),
         };
-        const jewelryType = selection.jewelryType;
         const mountable = ConfigurationResolver.getCompatibleJewelryTypes(diamondShape, options.jewelryTypes);
 
-        if (jewelryType == null || !mountable.includes(jewelryType)) {
+        if (jewelryType === null || !mountable.includes(jewelryType)) {
             return {...diamond, jewelryType: null, jewelrySlot: null, metalType: null};
         }
 

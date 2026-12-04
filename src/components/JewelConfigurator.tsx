@@ -1,5 +1,6 @@
 import {PointerEvent, ReactElement, ReactNode, useEffect, useId, useMemo, useRef, useState} from "react";
 import {ConfigurationResolver} from "../configuration/ConfigurationResolver";
+import {ProductOffer} from "../configuration/ProductOffer";
 import {ConfiguratorScene} from "../scene/ConfiguratorScene";
 import {LightPosition} from "../scene/LightPosition";
 import {DiamondCarats} from "../types/DiamondCarats";
@@ -10,23 +11,24 @@ import {JewelConfiguration} from "../types/JewelConfiguration";
 import {JewelrySlot} from "../types/JewelrySlot";
 import {JewelryType} from "../types/JewelryType";
 import {MetalTypes} from "../types/MetalTypes";
+import {IDENTITY, ProductConfigurationChoices} from "../types/ProductConfigurationChoices";
+import {ProductConfigurationEmitEventType} from "../types/ProductConfigurationEmitEventType";
 import {STYLES} from "./styles";
 
 export interface JewelConfiguratorProps {
-    /** Diamond shapes on offer. Defaults to every shape. */
-    diamondShapes?: DiamondShapes[];
-    /** Diamond cuts on offer. Defaults to every cut. */
-    diamondCuts?: DiamondCuts[];
-    /** Carat weights on offer. Defaults to every weight. */
-    diamondCarats?: DiamondCarats[];
-    /** Diamond colours on offer. Defaults to every colour. */
-    diamondColors?: DiamondColors[];
-    /** Jewelry types the diamond can be mounted on. Defaults to every type. */
-    jewelryTypes?: JewelryType[];
-    /** Metals a jewelry piece can be made of. Defaults to every metal. */
-    metalTypes?: MetalTypes[];
-    /** Called with the initial configuration and again every time it changes. */
-    onConfigurationChange?: (configuration: JewelConfiguration) => void;
+    /**
+     * The product of the shop the configurator is shown for: a diamond or a jewelry, with the
+     * attributes the shop sells of it and their prices. `CURRENCY` is the 3-letter currency code.
+     *
+     * A diamond can be previewed on its own or on a jewelry. A jewelry always comes with a diamond
+     * that fits it. Whatever the shop does not list is offered in full, as far as it is compatible.
+     */
+    config: ProductConfigurationChoices<string>;
+    /**
+     * Called with the initial configuration and again every time it changes, so the shop can show
+     * the products that go with it.
+     */
+    onConfigurationChange?: (filters: ProductConfigurationEmitEventType) => void;
     /** Folder (URL prefix) the `assets` directory is served from. Defaults to `/assets`. */
     assetsStaticFolderPrefix?: string;
     /**
@@ -122,18 +124,21 @@ const plain = (values: string[]) => values.map((value) => ({value, text: label(v
 export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     const {assetsStaticFolderPrefix = "/assets"} = props;
     const hostBackground = HEX_COLOR.test(props.backgroundColor ?? "") ? props.backgroundColor as string : DEFAULT_BACKGROUND;
-    const {diamondCuts, diamondCarats, diamondShapes, diamondColors, jewelryTypes, metalTypes} = props;
 
-    // the option lists usually arrive as fresh arrays on every render: compare them by content
-    const optionsKey = JSON.stringify([diamondCuts, diamondCarats, diamondShapes, diamondColors, jewelryTypes, metalTypes]);
-    const options = useMemo(
-        () => ConfigurationResolver.resolveOptions({diamondCuts, diamondCarats, diamondShapes, diamondColors, jewelryTypes, metalTypes}),
-        [optionsKey],
-    );
+    // the product usually arrives as a fresh object on every render: compare it by content
+    const configKey = JSON.stringify(props.config);
+    const offer = useMemo(() => new ProductOffer(props.config), [configKey]);
+    const {options, jewelryRequired} = offer;
 
     const [selection, setSelection] = useState<Partial<JewelConfiguration>>({});
-    const configuration = useMemo(() => ConfigurationResolver.resolve(selection, options), [selection, options]);
+    const configuration = useMemo(() => ConfigurationResolver.resolve(selection, options, jewelryRequired), [selection, offer]);
     const configurationKey = JSON.stringify(configuration);
+
+    /** The attribute the user picked in the classes that are not drawn: class id → attribute id. */
+    const [picked, setPicked] = useState<ReadonlyMap<IDENTITY, IDENTITY>>(new Map());
+    const attributes = useMemo(() => offer.resolveAttributes(picked), [offer, picked]);
+    const filters = useMemo(() => offer.toEvent(configuration, attributes), [configurationKey, attributes]);
+    const filtersKey = JSON.stringify(filters);
 
     const [mounted, setMounted] = useState(false);
     const [panelOpen, setPanelOpen] = useState(true);
@@ -211,8 +216,8 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     }, [configurationKey, assetsStaticFolderPrefix]);
 
     useEffect(() => {
-        onChange.current?.(configuration);
-    }, [configurationKey]);
+        onChange.current?.(filters);
+    }, [filtersKey]);
 
     useEffect(() => {
         scene.current?.setAutoRotate(autoRotate);
@@ -250,8 +255,83 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     });
 
     const select = (change: Partial<JewelConfiguration>) => setSelection({...configuration, ...change});
-    const mountable = ConfigurationResolver.getCompatibleJewelryTypes(configuration.diamondShape, options.jewelryTypes);
     const {jewelryType} = configuration;
+    // a jewelry product only shows the diamonds that fit it; a diamond product shows every
+    // jewelry on offer, the ones the diamond cannot be mounted on greyed out
+    const diamondShapes = jewelryRequired && jewelryType !== null
+        ? ConfigurationResolver.getCompatibleDiamondShapes(jewelryType, options.diamondShapes)
+        : options.diamondShapes;
+    const jewelryTypes = jewelryRequired
+        ? ConfigurationResolver.getMountableJewelryTypes(options.jewelryTypes, options.diamondShapes)
+        : options.jewelryTypes;
+    const mountable = jewelryRequired
+        ? jewelryTypes
+        : ConfigurationResolver.getCompatibleJewelryTypes(configuration.diamondShape, jewelryTypes);
+    const named = (list: keyof typeof options, text: (value: string) => string = label) =>
+        (value: string) => ({value, text: offer.text(list, value, text(value))});
+
+    const diamondFields = (
+        <>
+            <Field
+                name="Diamond cut"
+                value={configuration.diamondCut}
+                options={options.diamondCuts.map(named("diamondCuts"))}
+                onChange={(value) => select({diamondCut: value as DiamondCuts})}
+            />
+            <Field
+                name="Size"
+                value={configuration.diamondCarats}
+                options={options.diamondCarats.map(named("diamondCarats", (value) => `${value} ct`))}
+                onChange={(value) => select({diamondCarats: value as DiamondCarats})}
+            />
+            <Field
+                name="Shape"
+                value={configuration.diamondShape}
+                options={diamondShapes.map(named("diamondShapes"))}
+                onChange={(value) => select({diamondShape: value as DiamondShapes})}
+            />
+            <Field
+                name="Color"
+                value={configuration.diamondColor}
+                options={options.diamondColors.map(named("diamondColors"))}
+                onChange={(value) => select({diamondColor: value as DiamondColors})}
+            />
+        </>
+    );
+    const jewelryFields = (
+        <>
+            <Field
+                name="Jewelry"
+                value={jewelryType ?? NO_JEWELRY}
+                options={[
+                    // a jewelry product is never just a diamond (unless no diamond fits it at all)
+                    ...(jewelryRequired && jewelryType !== null ? [] : [{value: NO_JEWELRY, text: "Diamond only"}]),
+                    ...jewelryTypes.map(named("jewelryTypes")).map(({value, text}) => ({
+                        value,
+                        text: mountable.includes(value as JewelryType) ? text : `${text} (not for this shape)`,
+                        disabled: !mountable.includes(value as JewelryType),
+                    })),
+                ]}
+                onChange={(value) => select({jewelryType: value === NO_JEWELRY ? null : value as JewelryType})}
+            />
+            {jewelryType !== null && (
+                <>
+                    <Field
+                        name="Setting"
+                        value={configuration.jewelrySlot as JewelrySlot}
+                        options={plain(ConfigurationResolver.getCompatibleSlots(configuration.diamondShape, jewelryType))}
+                        onChange={(value) => select({jewelrySlot: value as JewelrySlot})}
+                    />
+                    <Field
+                        name="Metal"
+                        value={configuration.metalType as MetalTypes}
+                        options={options.metalTypes.map(named("metalTypes"))}
+                        onChange={(value) => select({metalType: value as MetalTypes})}
+                    />
+                </>
+            )}
+        </>
+    );
 
     return (
         <div
@@ -263,59 +343,17 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
             <style href="jewel-configurator" precedence="default">{STYLES}</style>
             {mounted && panelOpen && (
                 <div className="jewel-configurator__panel">
-                    <Field
-                        name="Diamond cut"
-                        value={configuration.diamondCut}
-                        options={plain(options.diamondCuts)}
-                        onChange={(value) => select({diamondCut: value as DiamondCuts})}
-                    />
-                    <Field
-                        name="Size"
-                        value={configuration.diamondCarats}
-                        options={options.diamondCarats.map((value) => ({value, text: `${value} ct`}))}
-                        onChange={(value) => select({diamondCarats: value as DiamondCarats})}
-                    />
-                    <Field
-                        name="Shape"
-                        value={configuration.diamondShape}
-                        options={plain(options.diamondShapes)}
-                        onChange={(value) => select({diamondShape: value as DiamondShapes})}
-                    />
-                    <Field
-                        name="Color"
-                        value={configuration.diamondColor}
-                        options={plain(options.diamondColors)}
-                        onChange={(value) => select({diamondColor: value as DiamondColors})}
-                    />
-                    <Field
-                        name="Jewelry"
-                        value={jewelryType ?? NO_JEWELRY}
-                        options={[
-                            {value: NO_JEWELRY, text: "Diamond only"},
-                            ...options.jewelryTypes.map((value) => ({
-                                value,
-                                text: mountable.includes(value) ? label(value) : `${label(value)} (not for this shape)`,
-                                disabled: !mountable.includes(value),
-                            })),
-                        ]}
-                        onChange={(value) => select({jewelryType: value === NO_JEWELRY ? null : value as JewelryType})}
-                    />
-                    {jewelryType !== null && (
-                        <>
-                            <Field
-                                name="Setting"
-                                value={configuration.jewelrySlot as JewelrySlot}
-                                options={plain(ConfigurationResolver.getCompatibleSlots(configuration.diamondShape, jewelryType))}
-                                onChange={(value) => select({jewelrySlot: value as JewelrySlot})}
-                            />
-                            <Field
-                                name="Metal"
-                                value={configuration.metalType as MetalTypes}
-                                options={plain(options.metalTypes)}
-                                onChange={(value) => select({metalType: value as MetalTypes})}
-                            />
-                        </>
-                    )}
+                    {/* the product the user came for first, what goes with it after */}
+                    {jewelryRequired ? <>{jewelryFields}{diamondFields}</> : <>{diamondFields}{jewelryFields}</>}
+                    {offer.attributes.map(({classId, label: name, choices}, index) => (
+                        <Field
+                            key={classId}
+                            name={name}
+                            value={String(choices.findIndex(({attributeId}) => attributeId === attributes[index].attributeId))}
+                            options={choices.map((choice, position) => ({value: String(position), text: offer.priced(choice.label, choice.price)}))}
+                            onChange={(value) => setPicked(new Map(picked).set(classId, choices[Number(value)].attributeId))}
+                        />
+                    ))}
                 </div>
             )}
             <div className="jewel-configurator__stage">

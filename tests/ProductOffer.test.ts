@@ -1,0 +1,150 @@
+import {describe, expect, it} from "vitest";
+import {ALL_OPTIONS, ConfigurationResolver} from "../src/configuration/ConfigurationResolver";
+import {ProductOffer} from "../src/configuration/ProductOffer";
+import {DiamondCarats} from "../src/types/DiamondCarats";
+import {DiamondColors} from "../src/types/DiamondColors";
+import {DiamondCuts} from "../src/types/DiamondCuts";
+import {DiamondShapes} from "../src/types/DiamondShapes";
+import {JewelryType} from "../src/types/JewelryType";
+import {MetalTypes} from "../src/types/MetalTypes";
+import {ProductConfigurationChoices} from "../src/types/ProductConfigurationChoices";
+
+const diamond: ProductConfigurationChoices<string> = {
+    currency: "LEI",
+    type: "diamond",
+    diamond: {
+        shapes: [
+            {classId: 1, choice: DiamondShapes.SHAPE_OVAL, label: "Oval", price: {valueInCents: 8450}},
+            {classId: 1, choice: DiamondShapes.SHAPE_PEAR, label: "Pară", price: {valueInCents: 10000}},
+        ],
+        colors: [{classId: 2, choice: DiamondColors.COLOR_BROWN, label: "Brown", price: 0}],
+        cuts: [{classId: 3, choice: DiamondCuts.CUT_IDEAL, label: "Ideal cut", price: {flag: "on-demand"}}],
+        carats: [{classId: 4, choice: DiamondCarats.CARATS_3, label: "3 carats", price: {valueInCents: 990000, flag: "approx"}}],
+    },
+    otherNonRenderingAttributes: [
+        {
+            classId: 434,
+            label: "Certificare GIA",
+            choices: [
+                {attributeId: 9293, label: "Cu certificare", price: {valueInCents: 32454}},
+                {attributeId: 30023, label: "Fara certificare", price: 0},
+            ],
+        },
+        {classId: "empty", label: "Nothing to choose", choices: []},
+        {classId: "box", label: "Gift box", choices: [{attributeId: "red", label: "Red", price: 0}]},
+    ],
+};
+
+const ring: ProductConfigurationChoices<string> = {
+    currency: "EUR",
+    type: "jewelry",
+    jewelry: {
+        jewelryType: [{classId: 10, choice: JewelryType.RING, label: "Engagement ring", price: {valueInCents: 120000}}],
+        jewelryMetalType: [{classId: 11, choice: MetalTypes.METAL_SILVER, label: "Silver 925", price: 0}],
+    },
+    otherNonRenderingAttributes: [],
+};
+
+describe("ProductOffer", () => {
+    it("offers the attributes the shop sells of a diamond, and any jewelry to go with it", () => {
+        const offer = new ProductOffer(diamond);
+
+        expect(offer.jewelryRequired).toBe(false);
+        expect(offer.options).toEqual({
+            ...ALL_OPTIONS,
+            diamondShapes: [DiamondShapes.SHAPE_OVAL, DiamondShapes.SHAPE_PEAR],
+            diamondColors: [DiamondColors.COLOR_BROWN],
+            diamondCuts: [DiamondCuts.CUT_IDEAL],
+            diamondCarats: [DiamondCarats.CARATS_3],
+        });
+    });
+
+    it("offers the attributes the shop sells of a jewelry, and any diamond to go with it", () => {
+        const offer = new ProductOffer(ring);
+
+        expect(offer.jewelryRequired).toBe(true);
+        expect(offer.options).toEqual({...ALL_OPTIONS, jewelryTypes: [JewelryType.RING], metalTypes: [MetalTypes.METAL_SILVER]});
+    });
+
+    it("offers everything of a class the shop leaves out, leaves empty, or fills with what cannot be drawn", () => {
+        const offer = new ProductOffer({
+            ...diamond,
+            diamond: {
+                shapes: [],
+                colors: [{classId: 2, choice: "pink" as DiamondColors, label: "Pink", price: 0}],
+                carats: [
+                    {classId: 4, choice: DiamondCarats.CARATS_2, label: "Two", price: 0},
+                    {classId: 4, choice: "7" as DiamondCarats, label: "Seven", price: 0},
+                    {classId: 4, choice: DiamondCarats.CARATS_2, label: "Two again", price: {valueInCents: 5}},
+                ],
+            },
+        });
+
+        expect(offer.options).toEqual({...ALL_OPTIONS, diamondCarats: [DiamondCarats.CARATS_2]});
+        expect(offer.text("diamondCarats", "2", "2 ct")).toBe("Two"); // the first of the two
+        expect(new ProductOffer({...ring, jewelry: {}}).options).toEqual(ALL_OPTIONS);
+    });
+
+    it("shows what the shop sells under the shop's name and price, and the rest under its own name", () => {
+        const offer = new ProductOffer(diamond);
+
+        expect(offer.text("diamondShapes", "oval", "Oval shape")).toBe("Oval — 84.50 LEI");
+        expect(offer.text("diamondShapes", "pear", "Pear")).toBe("Pară — 100.00 LEI");
+        expect(offer.text("diamondColors", "brown", "Brown diamond")).toBe("Brown");
+        expect(offer.text("diamondCuts", "ideal", "Ideal")).toBe("Ideal cut — price on demand");
+        expect(offer.text("diamondCarats", "3", "3 ct")).toBe("3 carats — ≈ 9900.00 LEI");
+        expect(offer.text("jewelryTypes", "ring", "Ring")).toBe("Ring");
+        // a value is looked up in its own class
+        expect(offer.text("metalTypes", "oval", "Oval metal")).toBe("Oval metal");
+        expect(new ProductOffer(ring).text("jewelryTypes", "ring", "Ring")).toBe("Engagement ring — 1200.00 EUR");
+    });
+
+    it("writes a price in the currency of the product", () => {
+        const offer = new ProductOffer(ring);
+
+        expect(offer.formatPrice({valueInCents: 5})).toBe("0.05 EUR");
+        expect(offer.formatPrice({valueInCents: 123456})).toBe("1234.56 EUR");
+        expect(offer.formatPrice({valueInCents: 20000, flag: "approx"})).toBe("≈ 200.00 EUR");
+        expect(offer.formatPrice({flag: "on-demand"})).toBe("price on demand");
+        expect(offer.formatPrice(0)).toBeNull();
+        expect(offer.formatPrice({valueInCents: 0})).toBeNull();
+        expect(offer.priced("Gold", {valueInCents: 100})).toBe("Gold — 1.00 EUR");
+        expect(offer.priced("Silver", 0)).toBe("Silver");
+    });
+
+    it("keeps the classes which are not drawn, except the ones with nothing to choose from", () => {
+        expect(new ProductOffer(diamond).attributes.map(({classId}) => classId)).toEqual([434, "box"]);
+        expect(new ProductOffer(ring).attributes).toEqual([]);
+    });
+
+    it("picks the first attribute of each class until the user picks another", () => {
+        const offer = new ProductOffer(diamond);
+
+        expect(offer.resolveAttributes(new Map())).toEqual([{classId: 434, attributeId: 9293}, {classId: "box", attributeId: "red"}]);
+        expect(offer.resolveAttributes(new Map([[434, 30023]]))).toEqual([{classId: 434, attributeId: 30023}, {classId: "box", attributeId: "red"}]);
+        // an attribute the shop does not sell (any more), or of another class
+        expect(offer.resolveAttributes(new Map<number | string, number | string>([[434, "red"], ["box", 30023], [7, 7]])))
+            .toEqual([{classId: 434, attributeId: 9293}, {classId: "box", attributeId: "red"}]);
+    });
+
+    it("reports a diamond on its own, or on its jewelry", () => {
+        const offer = new ProductOffer(diamond);
+        const bare = ConfigurationResolver.resolve({}, offer.options);
+        const mounted = ConfigurationResolver.resolve({jewelryType: JewelryType.EARRING, metalType: MetalTypes.METAL_PLATINUM}, offer.options);
+        const attributes = offer.resolveAttributes(new Map());
+        const reported = {
+            carat: DiamondCarats.CARATS_3,
+            color: DiamondColors.COLOR_BROWN,
+            cut: DiamondCuts.CUT_IDEAL,
+            shape: DiamondShapes.SHAPE_OVAL,
+        };
+
+        expect(offer.toEvent(bare, attributes)).toEqual({diamond: reported, otherAttributes: attributes});
+        expect(offer.toEvent(bare, attributes)).not.toHaveProperty("jewelry");
+        expect(offer.toEvent(mounted, [])).toEqual({
+            diamond: reported,
+            jewelry: {type: JewelryType.EARRING, metal: MetalTypes.METAL_PLATINUM},
+            otherAttributes: [],
+        });
+    });
+});

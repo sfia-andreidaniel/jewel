@@ -1,4 +1,5 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
+import {DiamondCompatibility} from "../src/compatibilities/DiamondCompatibility";
 import {ALL_OPTIONS, ConfigurationResolver} from "../src/configuration/ConfigurationResolver";
 import {DiamondCarats} from "../src/types/DiamondCarats";
 import {DiamondColors} from "../src/types/DiamondColors";
@@ -44,6 +45,19 @@ describe("ConfigurationResolver compatibility", () => {
         expect(ConfigurationResolver.getCompatibleJewelryTypes(DiamondShapes.SHAPE_HEART, [JewelryType.RING, JewelryType.EARRING]))
             .toEqual([JewelryType.RING, JewelryType.EARRING]);
         expect(ConfigurationResolver.getCompatibleJewelryTypes("hexagon" as DiamondShapes, [JewelryType.RING])).toEqual([]);
+    });
+
+    it("lists the shapes that can be mounted on a jewelry type", () => {
+        const shapes = [DiamondShapes.SHAPE_HEART, "hexagon" as DiamondShapes, DiamondShapes.SHAPE_ROUND];
+        expect(ConfigurationResolver.getCompatibleDiamondShapes(JewelryType.EARRING, shapes))
+            .toEqual([DiamondShapes.SHAPE_HEART, DiamondShapes.SHAPE_ROUND]);
+    });
+
+    it("lists the jewelry types at least one of the shapes can be mounted on", () => {
+        const types = [JewelryType.EARRING, JewelryType.RING];
+        expect(ConfigurationResolver.getMountableJewelryTypes(types, [DiamondShapes.SHAPE_HEART])).toEqual(types);
+        expect(ConfigurationResolver.getMountableJewelryTypes(types, ["hexagon" as DiamondShapes])).toEqual([]);
+        expect(ConfigurationResolver.getMountableJewelryTypes(types, [])).toEqual([]);
     });
 });
 
@@ -114,5 +128,62 @@ describe("ConfigurationResolver.resolve", () => {
 
         const ring = ConfigurationResolver.resolve({jewelryType: JewelryType.RING, metalType: MetalTypes.METAL_GOLD}, options);
         expect(ring.metalType).toBe(MetalTypes.METAL_SILVER);
+    });
+});
+
+describe("ConfigurationResolver.resolve, for a jewelry product", () => {
+    it("always has a jewelry: the first one on offer to start with", () => {
+        expect(ConfigurationResolver.resolve({}, ALL_OPTIONS, true)).toEqual({
+            diamondCut: DiamondCuts.CUT_IDEAL,
+            diamondCarats: DiamondCarats.CARATS_0_5,
+            diamondShape: DiamondShapes.SHAPE_ASSCHER,
+            diamondColor: DiamondColors.COLOR_COLORLESS,
+            jewelryType: JewelryType.EARRING,
+            jewelrySlot: JewelrySlot.SLOT_4_PRONG,
+            metalType: MetalTypes.METAL_GOLD,
+        });
+    });
+
+    it("keeps the jewelry that was picked, and puts back one that was taken off", () => {
+        expect(ConfigurationResolver.resolve({jewelryType: JewelryType.RING}, ALL_OPTIONS, true).jewelryType).toBe(JewelryType.RING);
+        expect(ConfigurationResolver.resolve({jewelryType: null}, ALL_OPTIONS, true).jewelryType).toBe(JewelryType.EARRING);
+    });
+
+    it("replaces a diamond shape that does not fit the jewelry, instead of dropping the jewelry", () => {
+        vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockImplementation(
+            (shape) => (shape === DiamondShapes.SHAPE_PRINCESS ? [JewelrySlot.SLOT_TENSION] : [JewelrySlot.SLOT_FLUSH]),
+        );
+        // a tension setting only exists on rings: here, a princess cut cannot go on an earring
+        const selection = {diamondShape: DiamondShapes.SHAPE_PRINCESS, jewelryType: JewelryType.EARRING};
+
+        expect(ConfigurationResolver.resolve(selection, ALL_OPTIONS, true))
+            .toMatchObject({diamondShape: DiamondShapes.SHAPE_ASSCHER, jewelryType: JewelryType.EARRING, jewelrySlot: JewelrySlot.SLOT_FLUSH});
+        // a shape that fits stays
+        expect(ConfigurationResolver.resolve({...selection, diamondShape: DiamondShapes.SHAPE_HEART}, ALL_OPTIONS, true))
+            .toMatchObject({diamondShape: DiamondShapes.SHAPE_HEART, jewelryType: JewelryType.EARRING});
+        // the same selection on a diamond product gives up the jewelry
+        expect(ConfigurationResolver.resolve(selection, ALL_OPTIONS))
+            .toMatchObject({diamondShape: DiamondShapes.SHAPE_PRINCESS, jewelryType: null});
+    });
+
+    it("skips the jewelry no diamond on offer fits", () => {
+        const options = ConfigurationResolver.resolveOptions({diamondShapes: [DiamondShapes.SHAPE_PRINCESS]});
+        vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockReturnValue([JewelrySlot.SLOT_TENSION]);
+
+        expect(ConfigurationResolver.resolve({jewelryType: JewelryType.EARRING}, options, true)).toMatchObject({
+            jewelryType: JewelryType.RING,
+            jewelrySlot: JewelrySlot.SLOT_TENSION,
+        });
+    });
+
+    it("shows the bare diamond when no diamond on offer fits any jewelry on offer", () => {
+        vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockReturnValue([]);
+
+        expect(ConfigurationResolver.resolve({jewelryType: JewelryType.RING}, ALL_OPTIONS, true)).toMatchObject({
+            diamondShape: DiamondShapes.SHAPE_ASSCHER,
+            jewelryType: null,
+            jewelrySlot: null,
+            metalType: null,
+        });
     });
 });

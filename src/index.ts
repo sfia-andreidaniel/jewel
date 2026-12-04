@@ -11,3 +11,12 @@ export {JewelrySlot} from "./types/JewelrySlot";
 export {JewelryType} from "./types/JewelryType";
 export {MetalTypes} from "./types/MetalTypes";
 export type {JewelConfiguration, JewelConfigurationOptions} from "./types/JewelConfiguration";
+export type {
+    IDENTITY,
+    NonRenderableConfiguratorChoice,
+    NonRenderableProductAttribute,
+    ProductConfigurationChoices,
+    ProductConfigurationPrice,
+    ProductConfigurationRenderableOnScreenValue,
+} from "./types/ProductConfigurationChoices";
+export type {ConfiguratorNonRenderableAttribute, ProductConfigurationEmitEventType} from "./types/ProductConfigurationEmitEventType";

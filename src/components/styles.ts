@@ -32,7 +32,8 @@ export const STYLES = `
     display: flex;
     flex-direction: column;
     gap: 6px;
-    width: 150px;
+    /* wide enough for a name of the shop followed by its price */
+    width: 200px;
     max-width: 45%;
     height: 100%;
     padding: 8px;
