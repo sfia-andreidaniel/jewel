@@ -14,7 +14,7 @@ function ProductPage({title, config, small}: {title: string; config: ProductConf
         <section>
             <h2>{title}</h2>
             <MyComponentWhereIEmbedTheConfigurator small={small}>
-                <JewelConfigurator assetsStaticFolderPrefix="/assets" config={config} onConfigurationChange={setFilters} />
+                <JewelConfigurator assetsStaticFolderPrefix="/assets" config={config} onConfigurationChange={setFilters} calculatePrice />
             </MyComponentWhereIEmbedTheConfigurator>
             <pre data-testid="configuration">{JSON.stringify(filters, null, 2)}</pre>
         </section>
@@ -27,7 +27,8 @@ export function App() {
             <h1>Jewel configurator</h1>
             <p>
                 Two product pages of a shop, each with its own configurator. The configurator only offers what
-                the shop sells of the product, under the shop's names and prices; below each one is what it
+                the shop sells of the product, under the shop's names and prices, and adds up what the product
+                costs the way it is configured (top-right corner); below each one is what it
                 reports back to the shop (<code>onConfigurationChange</code>), to filter its catalogue with.
             </p>
             <p>

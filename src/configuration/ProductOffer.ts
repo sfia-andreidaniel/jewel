@@ -9,6 +9,7 @@ import {
 } from "../types/ProductConfigurationChoices";
 import {ConfiguratorNonRenderableAttribute, ProductConfigurationEmitEventType} from "../types/ProductConfigurationEmitEventType";
 import {ALL_OPTIONS, ConfigurationResolver} from "./ConfigurationResolver";
+import {PriceCalculator} from "./PriceCalculator";
 
 type OptionList = keyof JewelConfigurationOptions;
 type ShopChoice = ProductConfigurationRenderableOnScreenValue<string, string>;
@@ -68,7 +69,7 @@ export class ProductOffer {
         return choice ? this.priced(choice.label, choice.price) : fallback;
     }
 
-    /** "Oval — 84.50 LEI". What is free shows no price. */
+    /** "Oval — 84,50 LEI". What is free shows no price. */
     public priced(label: string, price: ProductConfigurationPrice<string>): string {
         const text = this.formatPrice(price);
         return text === null ? label : `${label} — ${text}`;
@@ -85,8 +86,34 @@ export class ProductOffer {
         if (price.valueInCents === 0) {
             return null;
         }
-        const amount = `${(price.valueInCents / 100).toFixed(2)} ${this.currency}`;
+        const amount = PriceCalculator.formatAmount(price.valueInCents, this.currency);
         return "flag" in price ? `≈ ${amount}` : amount;
+    }
+
+    /**
+     * What the product costs the way it is configured, the way the user reads it: "Free",
+     * "4.800 LEI", "About 4.800 LEI" or "On demand".
+     *
+     * It is the sum of the attributes picked among the ones the shop sells. What the shop does not
+     * list has no price here: it is not part of this product (the jewelry a diamond is previewed
+     * on, the diamond of a jewelry) or the shop does not charge for it.
+     */
+    public totalPrice(configuration: JewelConfiguration, otherAttributes: ConfiguratorNonRenderableAttribute[]): string {
+        const drawn: [OptionList, string | null][] = [
+            ["diamondCuts", configuration.diamondCut],
+            ["diamondCarats", configuration.diamondCarats],
+            ["diamondShapes", configuration.diamondShape],
+            ["diamondColors", configuration.diamondColor],
+            ["jewelryTypes", configuration.jewelryType],
+            ["metalTypes", configuration.metalType],
+        ];
+        const prices = [
+            ...drawn.map(([list, value]) => this.choices.get(`${list}:${value}`)?.price ?? 0),
+            ...otherAttributes.map(({classId, attributeId}) => this.attributes
+                .find((attribute) => attribute.classId === classId)?.choices
+                .find((choice) => choice.attributeId === attributeId)?.price ?? 0),
+        ];
+        return PriceCalculator.formatTotal(PriceCalculator.sum(prices), this.currency);
     }
 
     /**

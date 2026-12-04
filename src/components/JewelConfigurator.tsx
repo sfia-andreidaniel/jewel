@@ -37,6 +37,14 @@ export interface JewelConfiguratorProps {
      * The user can switch to black, gray or white in the UI, and back to this one.
      */
     backgroundColor?: string;
+    /**
+     * Shows what the product costs the way it is configured, in the top-right corner: the sum of
+     * the prices of the attributes picked, in the currency of the product. Off by default.
+     *
+     * The sum is "Free" when everything picked is free, an amount ("4.800 LEI") when the prices are
+     * fixed, "About 4.800 LEI" when one of them is approximate, and "On demand" when one of them is.
+     */
+    calculatePrice?: boolean;
 }
 
 const ZOOM_STEP = 0.85;
@@ -139,6 +147,7 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
     const attributes = useMemo(() => offer.resolveAttributes(picked), [offer, picked]);
     const filters = useMemo(() => offer.toEvent(configuration, attributes), [configurationKey, attributes]);
     const filtersKey = JSON.stringify(filters);
+    const totalPrice = props.calculatePrice ? offer.totalPrice(configuration, attributes) : null;
 
     const [mounted, setMounted] = useState(false);
     const [panelOpen, setPanelOpen] = useState(true);
@@ -368,12 +377,18 @@ export function JewelConfigurator(props: JewelConfiguratorProps): ReactElement {
                         >
                             {panelOpen ? "Hide options" : "Options"}
                         </button>
-                        {error !== null && (
-                            <div className="jewel-configurator__status jewel-configurator__status--error" role="alert">{error}</div>
-                        )}
-                        {error === null && loading && (
-                            <div className="jewel-configurator__status" role="status">Loading…</div>
-                        )}
+                        {/* the price first: it keeps the corner, what comes and goes sits under it */}
+                        <div className="jewel-configurator__corner">
+                            {totalPrice !== null && (
+                                <output className="jewel-configurator__price" aria-label="Total price">{totalPrice}</output>
+                            )}
+                            {error !== null && (
+                                <div className="jewel-configurator__status jewel-configurator__status--error" role="alert">{error}</div>
+                            )}
+                            {error === null && loading && (
+                                <div className="jewel-configurator__status" role="status">Loading…</div>
+                            )}
+                        </div>
                         {tooltip !== null && (
                             <div
                                 className="jewel-configurator__tooltip"

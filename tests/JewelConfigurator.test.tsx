@@ -186,9 +186,9 @@ describe("JewelConfigurator", () => {
     it("offers only what the shop sells of a diamond, under the shop's names and prices", () => {
         render(<JewelConfigurator config={shopDiamond} />);
 
-        expect(optionsOf("Shape")).toEqual(["Pară — 100.00 LEI", "Oval — 84.50 LEI"]);
+        expect(optionsOf("Shape")).toEqual(["Pară — 100 LEI", "Oval — 84,50 LEI"]);
         expect(optionsOf("Color")).toEqual(["Brown", "VVS-SI"]); // free: no price to show
-        expect(optionsOf("Size")).toEqual(["1 carat — ≈ 2500.00 LEI", "2 carats — price on demand"]);
+        expect(optionsOf("Size")).toEqual(["1 carat — ≈ 2.500 LEI", "2 carats — price on demand"]);
         expect(field("Shape").value).toBe("pear");
         expect(field("Color").value).toBe("brown");
     });
@@ -233,7 +233,7 @@ describe("JewelConfigurator", () => {
 
         // after everything that is drawn; a class with nothing to choose from is not asked for
         expect(labels).toEqual(["Diamond cut", "Size", "Shape", "Color", "Jewelry", "Certificare GIA", "Engraving"]);
-        expect(optionsOf("Certificare GIA")).toEqual(["Cu certificare — 324.54 LEI", "Fara certificare"]);
+        expect(optionsOf("Certificare GIA")).toEqual(["Cu certificare — 324,54 LEI", "Fara certificare"]);
         expect(field("Certificare GIA").selectedIndex).toBe(0);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             otherAttributes: [{classId: 434, attributeId: 9293}, {classId: "engraving", attributeId: "none"}],
@@ -249,14 +249,72 @@ describe("JewelConfigurator", () => {
         expect(lastScene().setConfiguration).toHaveBeenCalledTimes(1); // nothing to draw again
     });
 
+    it("does not show a price unless asked to", () => {
+        render(<JewelConfigurator config={shopDiamond} />);
+        expect(screen.queryByLabelText("Total price")).toBeNull();
+
+        cleanup();
+        expect(renderToString(<JewelConfigurator config={shopDiamond} calculatePrice />)).not.toContain("Total price");
+    });
+
+    it("shows what the product costs the way it is configured, in the top-right corner", () => {
+        render(<JewelConfigurator config={shopDiamond} calculatePrice />);
+        const corner = document.querySelector(".jewel-configurator__corner") as HTMLElement;
+        const price = () => within(corner).getByLabelText("Total price").textContent;
+
+        // a pear of 1 carat (about 2.500) with a certificate: an approximate price makes the sum approximate
+        expect(price()).toBe("About 2.924,54 LEI");
+
+        choose("Certificare GIA", "1");
+        expect(price()).toBe("About 2.600 LEI");
+
+        choose("Shape", DiamondShapes.SHAPE_OVAL);
+        expect(price()).toBe("About 2.584,50 LEI");
+
+        choose("Size", DiamondCarats.CARATS_2); // on demand: so is the sum
+        expect(price()).toBe("On demand");
+
+        // the jewelry the diamond is previewed on is not part of the product
+        choose("Size", DiamondCarats.CARATS_1);
+        choose("Jewelry", JewelryType.RING);
+        expect(price()).toBe("About 2.584,50 LEI");
+    });
+
+    it("adds fixed prices up to a fixed price, and nothing but free ones to \"Free\"", () => {
+        const {rerender} = render(<JewelConfigurator config={shopRing} calculatePrice />);
+        const price = () => screen.getByLabelText("Total price").textContent;
+
+        expect(price()).toBe("3.600 EUR"); // the ring in platinum
+
+        choose("Metal", MetalTypes.METAL_SILVER);
+        expect(price()).toBe("1.200 EUR");
+
+        rerender(<JewelConfigurator config={jewelry} calculatePrice />);
+        expect(price()).toBe("Free");
+
+        rerender(<JewelConfigurator config={jewelry} calculatePrice={false} />);
+        expect(screen.queryByLabelText("Total price")).toBeNull();
+    });
+
+    it("keeps the price in the corner, and what is loading or failed under it", () => {
+        render(<JewelConfigurator config={shopRing} calculatePrice />);
+        act(() => lastScene().options.onLoadingChange(true));
+        const corner = document.querySelector(".jewel-configurator__corner") as HTMLElement;
+
+        expect(Array.from(corner.children).map((node) => node.textContent)).toEqual(["3.600 EUR", "Loading…"]);
+
+        act(() => lastScene().options.onError(new Error("Could not load /assets/x.json (HTTP 404)")));
+        expect(Array.from(corner.children).map((node) => node.textContent)).toEqual(["3.600 EUR", "Could not load /assets/x.json (HTTP 404)"]);
+    });
+
     it("always mounts a diamond on a jewelry product, which comes first", () => {
         const onConfigurationChange = vi.fn();
         render(<JewelConfigurator config={shopRing} onConfigurationChange={onConfigurationChange} />);
         const labels = Array.from(document.querySelectorAll(".jewel-configurator__label")).map((node) => node.textContent);
 
         expect(labels).toEqual(["Jewelry", "Setting", "Metal", "Diamond cut", "Size", "Shape", "Color"]);
-        expect(optionsOf("Jewelry")).toEqual(["Engagement ring — 1200.00 EUR"]); // no "Diamond only"
-        expect(optionsOf("Metal")).toEqual(["Platinum 950 — 2400.00 EUR", "Silver"]);
+        expect(optionsOf("Jewelry")).toEqual(["Engagement ring — 1.200 EUR"]); // no "Diamond only"
+        expect(optionsOf("Metal")).toEqual(["Platinum 950 — 2.400 EUR", "Silver"]);
         // the diamond is the shop's other product: any that fits can be picked
         expect(optionsOf("Shape")).toHaveLength(Object.values(DiamondShapes).length);
         expect(onConfigurationChange).toHaveBeenCalledTimes(1);

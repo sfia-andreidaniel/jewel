@@ -204,11 +204,30 @@ export const STYLES = `
     cursor: pointer;
     user-select: none;
 }
-.jewel-configurator__status {
+.jewel-configurator__corner {
     position: absolute;
     top: 8px;
     right: 8px;
-    max-width: calc(100% - 120px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    /* leaves the other corner to the options button */
+    max-width: calc(100% - 112px);
+}
+.jewel-configurator__price {
+    padding: 4px 9px;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    /* a long price in a narrow configurator wraps rather than cover the options button */
+    text-align: right;
+    background: var(--jc-surface);
+    border: 1px solid var(--jc-border);
+    border-radius: 14px;
+    backdrop-filter: blur(8px);
+}
+.jewel-configurator__status {
     padding: 4px 8px;
     background: var(--jc-surface);
     border: 1px solid var(--jc-border);
