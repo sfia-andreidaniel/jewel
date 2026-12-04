@@ -11,6 +11,7 @@ export const STYLES = `
     font: 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --jc-surface: rgba(255, 255, 255, 0.86);
     --jc-border: rgba(0, 0, 0, 0.14);
+    --jc-divider: #9a9aa2;
 }
 .jewel-configurator *, .jewel-configurator *::before, .jewel-configurator *::after {
     box-sizing: border-box;
@@ -87,17 +88,113 @@ export const STYLES = `
     bottom: 8px;
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 4px;
+    /* the ribbons are 2px apart, across and down: that is where their dividers go */
+    gap: 2px;
     max-width: calc(100% - 16px);
-    padding: 6px;
+    /* clips the dividers that are not between two ribbons, see below */
+    overflow: hidden;
     background: var(--jc-surface);
     border: 1px solid var(--jc-border);
     border-radius: 10px;
     backdrop-filter: blur(8px);
+    /* out of the way until asked for: on hover with a mouse, on touch without one */
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
 }
-.jewel-configurator__spin {
+@media (hover: hover) {
+    .jewel-configurator:hover .jewel-configurator__controls {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+.jewel-configurator--touched .jewel-configurator__controls,
+.jewel-configurator__controls:has(:focus-visible) {
+    opacity: 1;
+    pointer-events: auto;
+}
+.jewel-configurator__ribbon {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 6px 8px;
+    /*
+     * A 2px divider on the left of and above every ribbon (and in the corner between the two),
+     * in the gap to its neighbour. However the bar wraps, a ribbon with no neighbour on that
+     * side sits against the edge of the bar, which clips the divider away.
+     */
+    box-shadow: -2px 0 0 var(--jc-divider), 0 -2px 0 var(--jc-divider), -2px -2px 0 var(--jc-divider);
+}
+.jewel-configurator__ribbon-title {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.65;
+}
+.jewel-configurator__ribbon-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+}
+.jewel-configurator__light {
+    display: grid;
+    grid-template-columns: repeat(2, 16px);
+    grid-template-rows: repeat(2, 13px);
+    gap: 2px;
+}
+.jewel-configurator__light input {
+    appearance: none;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: #2a2a30;
+    border-radius: 3px;
+    cursor: pointer;
+}
+.jewel-configurator__light input:hover {
+    background: #55555e;
+}
+.jewel-configurator__light input:checked {
+    background: #fff3c4;
+    box-shadow: 0 0 0 1px #d9a400, 0 0 6px #ffcf40;
+}
+.jewel-configurator__backgrounds {
+    display: flex;
+    gap: 6px;
+    padding: 0 3px;
+}
+.jewel-configurator__backgrounds input {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 1px solid rgba(0, 0, 0, 0.4);
+    border-radius: 3px;
+    cursor: pointer;
+}
+.jewel-configurator__backgrounds input:checked {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2f6fed;
+}
+.jewel-configurator__tooltip {
+    position: absolute;
+    z-index: 1;
+    /* its top is the top of the control it names: sit just above that */
+    transform: translateY(calc(-100% - 6px));
+    padding: 3px 7px;
+    color: #fff;
+    font-size: 11px;
+    white-space: nowrap;
+    background: rgba(20, 20, 24, 0.92);
+    border-radius: 5px;
+    pointer-events: none;
+}
+.jewel-configurator__check {
     display: flex;
     align-items: center;
     gap: 4px;

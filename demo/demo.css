@@ -19,9 +19,12 @@ p {
     gap: 24px;
     align-items: flex-start;
 }
-/* The host page decides the size: the configurator fills this box and follows it when resized. */
+/*
+ * The host page decides the size: the configurator fills this box and follows it when resized.
+ * The box is 90% of the page width, so resizing the browser window resizes the configurator live.
+ */
 .configurator-root {
-    width: 640px;
+    width: 90vw;
     height: 480px;
     max-width: 100%;
     min-width: 220px;

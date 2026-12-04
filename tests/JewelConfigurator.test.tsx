@@ -3,6 +3,7 @@ import {renderToString} from "react-dom/server";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {DiamondCompatibility} from "../src/compatibilities/DiamondCompatibility";
 import {JewelConfigurator} from "../src/components/JewelConfigurator";
+import {LightPosition} from "../src/scene/LightPosition";
 import {DiamondCarats} from "../src/types/DiamondCarats";
 import {DiamondColors} from "../src/types/DiamondColors";
 import {DiamondCuts} from "../src/types/DiamondCuts";
@@ -22,6 +23,8 @@ interface FakeScene {
     setConfiguration: ReturnType<typeof vi.fn>;
     setAutoRotate: ReturnType<typeof vi.fn>;
     setBackgroundColor: ReturnType<typeof vi.fn>;
+    setLightPosition: ReturnType<typeof vi.fn>;
+    setAmbientLight: ReturnType<typeof vi.fn>;
     zoomBy: ReturnType<typeof vi.fn>;
     rotateBy: ReturnType<typeof vi.fn>;
     resize: ReturnType<typeof vi.fn>;
@@ -36,6 +39,8 @@ vi.mock("../src/scene/ConfiguratorScene", () => ({
         public setConfiguration = vi.fn(() => Promise.resolve());
         public setAutoRotate = vi.fn();
         public setBackgroundColor = vi.fn();
+        public setLightPosition = vi.fn();
+        public setAmbientLight = vi.fn();
         public zoomBy = vi.fn();
         public rotateBy = vi.fn();
         public resize = vi.fn();
@@ -63,6 +68,8 @@ const scenes = () => world.scenes as FakeScene[];
 const lastScene = () => scenes().at(-1) as FakeScene;
 const field = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
 const choose = (name: string, value: string) => fireEvent.change(field(name), {target: {value}});
+const light = (name: string) => screen.getByRole("radio", {name: `Light from the ${name}`}) as HTMLInputElement;
+const backdrop = (name: string) => screen.getByRole("radio", {name: `${name} background`}) as HTMLInputElement;
 const optionsOf = (name: string) => within(field(name)).getAllByRole("option").map((option) => option.textContent);
 
 beforeEach(() => {
@@ -102,7 +109,7 @@ describe("JewelConfigurator", () => {
         expect(scenes()).toHaveLength(1);
         expect(lastScene().container).toBe(container.querySelector(".jewel-configurator__viewport"));
         expect(lastScene().options.assetsStaticFolderPrefix).toBe("/assets");
-        expect(lastScene().options.backgroundColor).toBe("#f3f3f6");
+        expect(lastScene().options.backgroundColor).toBe("#006a4e"); // bottle green
         expect(lastScene().setConfiguration).toHaveBeenCalledWith(initial);
         expect(lastScene().setAutoRotate).toHaveBeenCalledWith(true);
         expect(onConfigurationChange).toHaveBeenCalledTimes(1);
@@ -243,6 +250,199 @@ describe("JewelConfigurator", () => {
         expect(lastScene().setAutoRotate).toHaveBeenLastCalledWith(true);
     });
 
+    it("lights the jewel from the top left, and lets the user move the light to any corner", () => {
+        const onConfigurationChange = vi.fn();
+        render(<JewelConfigurator onConfigurationChange={onConfigurationChange} />);
+        const corners = within(screen.getByRole("radiogroup", {name: "Light position"})).getAllByRole("radio");
+
+        // laid out as a 2 × 2 grid: the place of a button is the place of the light
+        expect(corners.map((corner) => corner.getAttribute("aria-label"))).toEqual([
+            "Light from the top left",
+            "Light from the top right",
+            "Light from the bottom left",
+            "Light from the bottom right",
+        ]);
+        expect(light("top left").checked).toBe(true);
+        expect(lastScene().setLightPosition.mock.calls).toEqual([[LightPosition.TOP_LEFT]]);
+
+        fireEvent.click(light("bottom right"));
+        expect(light("bottom right").checked).toBe(true);
+        expect(light("top left").checked).toBe(false);
+        expect(lastScene().setLightPosition).toHaveBeenLastCalledWith(LightPosition.BOTTOM_RIGHT);
+
+        fireEvent.click(light("top right"));
+        expect(lastScene().setLightPosition).toHaveBeenLastCalledWith(LightPosition.TOP_RIGHT);
+        fireEvent.click(light("bottom left"));
+        expect(lastScene().setLightPosition).toHaveBeenLastCalledWith(LightPosition.BOTTOM_LEFT);
+
+        // the light is a viewing preference, not part of the configuration
+        expect(onConfigurationChange).toHaveBeenCalledTimes(1);
+        expect(lastScene().setConfiguration).toHaveBeenCalledTimes(1);
+    });
+
+    it("has a checkbox that switches the ambient light on and off", () => {
+        const onConfigurationChange = vi.fn();
+        render(<JewelConfigurator onConfigurationChange={onConfigurationChange} />);
+        const checkbox = screen.getByRole("checkbox", {name: "Ambient light"}) as HTMLInputElement;
+        expect(checkbox.checked).toBe(false); // dark by default: the light source does the work
+        expect(lastScene().setAmbientLight.mock.calls).toEqual([[false]]);
+
+        fireEvent.click(checkbox);
+        expect(lastScene().setAmbientLight).toHaveBeenLastCalledWith(true);
+        fireEvent.click(checkbox);
+        expect(lastScene().setAmbientLight).toHaveBeenLastCalledWith(false);
+
+        expect(onConfigurationChange).toHaveBeenCalledTimes(1); // not part of the configuration either
+    });
+
+    it("groups the controls in ribbons: camera, light and color", () => {
+        render(<JewelConfigurator />);
+        const controls = document.querySelector(".jewel-configurator__controls") as HTMLElement;
+        const ribbons = within(controls).getAllByRole("group");
+        const inside = (ribbon: HTMLElement) => Array.from(ribbon.querySelectorAll("button, input"))
+            .map((control) => control.getAttribute("aria-label") ?? control.parentElement?.textContent);
+
+        expect(Array.from(controls.querySelectorAll(".jewel-configurator__ribbon-title")).map((title) => title.textContent))
+            .toEqual(["Camera", "Light", "Color"]);
+        expect(ribbons.map((ribbon) => ribbon.getAttribute("aria-label"))).toEqual(["Camera", "Light", "Background color"]);
+        expect(inside(ribbons[0])).toEqual(["Rotate left", "Rotate right", "Zoom out", "Zoom in", "360° rotation"]);
+        expect(inside(ribbons[1])).toEqual([
+            "Light from the top left",
+            "Light from the top right",
+            "Light from the bottom left",
+            "Light from the bottom right",
+            "Ambient light",
+        ]);
+        expect(inside(ribbons[2])).toEqual(["Default background", "Black background", "Gray background", "White background"]);
+        // nothing is left outside a ribbon
+        expect(Array.from(controls.children)).toEqual(ribbons);
+    });
+
+    it("shows the control bar while the configurator is touched, and for a moment after", () => {
+        vi.useFakeTimers();
+        try {
+            const {container} = render(<JewelConfigurator />);
+            const root = container.querySelector(".jewel-configurator") as HTMLElement;
+            const canvas = container.querySelector(".jewel-configurator__viewport") as HTMLElement;
+            const shown = () => root.classList.contains("jewel-configurator--touched");
+            const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+            expect(shown()).toBe(false);
+
+            fireEvent.pointerDown(canvas, {pointerType: "touch"});
+            expect(shown()).toBe(true);
+            wait(60_000); // a finger resting on the model keeps the bar there
+            expect(shown()).toBe(true);
+
+            fireEvent.pointerUp(canvas, {pointerType: "touch"});
+            wait(2000);
+            expect(shown()).toBe(true);
+
+            // using a control counts as touching the configurator: the countdown starts again
+            const zoom = screen.getByRole("button", {name: "Zoom in"});
+            fireEvent.pointerDown(zoom, {pointerType: "touch"});
+            fireEvent.pointerUp(zoom, {pointerType: "touch"});
+            wait(2000);
+            expect(shown()).toBe(true);
+            wait(1000);
+            expect(shown()).toBe(false);
+
+            // an interrupted touch (the browser took over the gesture) ends the same way
+            fireEvent.pointerDown(canvas, {pointerType: "pen"});
+            fireEvent.pointerCancel(canvas, {pointerType: "pen"});
+            expect(shown()).toBe(true);
+            wait(3000);
+            expect(shown()).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("leaves the control bar to hovering when a mouse is used", () => {
+        const {container} = render(<JewelConfigurator />);
+        const root = container.querySelector(".jewel-configurator") as HTMLElement;
+
+        fireEvent.pointerDown(root, {pointerType: "mouse"});
+        fireEvent.pointerUp(root, {pointerType: "mouse"});
+
+        expect(root.classList.contains("jewel-configurator--touched")).toBe(false);
+    });
+
+    it("stops waiting to hide the control bar when it is removed from the page", () => {
+        vi.useFakeTimers();
+        try {
+            const {container, unmount} = render(<JewelConfigurator />);
+            const root = container.querySelector(".jewel-configurator") as HTMLElement;
+            fireEvent.pointerDown(root, {pointerType: "touch"});
+            fireEvent.pointerUp(root, {pointerType: "touch"});
+            expect(vi.getTimerCount()).toBe(1);
+
+            unmount();
+
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
+        ["Rotate left", "Rotate Left"],
+        ["Rotate right", "Rotate Right"],
+        ["Zoom out", "Zoom Out"],
+        ["Zoom in", "Zoom In"],
+        ["Light from the top left", "Top Left Light"],
+        ["Light from the top right", "Top Right Light"],
+        ["Light from the bottom left", "Bottom Left Light"],
+        ["Light from the bottom right", "Bottom Right Light"],
+        ["Default background", "Default Background"],
+        ["Black background", "Black Background"],
+        ["Gray background", "Gray Background"],
+        ["White background", "White Background"],
+    ])("names the icon-only control \"%s\" in a tooltip while the mouse is over it", (name, text) => {
+        render(<JewelConfigurator />);
+        const control = screen.getByLabelText(name);
+        expect(control.textContent?.trim().length).toBeLessThan(2); // an icon at most
+        expect(control.hasAttribute("title")).toBe(false); // or the browser would add a tooltip of its own
+        expect(screen.queryByRole("tooltip")).toBeNull();
+
+        fireEvent.pointerEnter(control, {pointerType: "mouse"});
+        expect(screen.getByRole("tooltip").textContent).toBe(text);
+
+        fireEvent.pointerLeave(control, {pointerType: "mouse"});
+        expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+
+    it("has no tooltip for the controls that say what they are, or for fingers", () => {
+        render(<JewelConfigurator />);
+
+        fireEvent.pointerEnter(screen.getByRole("checkbox", {name: "360° rotation"}), {pointerType: "mouse"});
+        fireEvent.pointerEnter(screen.getByRole("checkbox", {name: "Ambient light"}), {pointerType: "mouse"});
+        expect(screen.queryByRole("tooltip")).toBeNull();
+
+        fireEvent.pointerEnter(screen.getByRole("button", {name: "Zoom in"}), {pointerType: "touch"});
+        expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+
+    it("hangs the tooltip above its control, growing towards the middle so it stays inside", () => {
+        const {container} = render(<JewelConfigurator />);
+        const place = (element: Element, left: number, top: number, width: number, height: number) =>
+            vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(left, top, width, height));
+        // a 400 × 300 stage at (100, 50) on the page
+        place(container.querySelector(".jewel-configurator__viewport") as Element, 100, 50, 400, 300);
+        const onTheLeft = screen.getByRole("button", {name: "Rotate left"});
+        const onTheRight = screen.getByLabelText("White background");
+        place(onTheLeft, 130, 310, 28, 28);
+        place(onTheRight, 460, 315, 18, 18);
+
+        fireEvent.pointerEnter(onTheLeft, {pointerType: "mouse"});
+        let tooltip = screen.getByRole("tooltip");
+        expect([tooltip.style.top, tooltip.style.left, tooltip.style.right]).toEqual(["260px", "30px", ""]);
+
+        fireEvent.pointerLeave(onTheLeft, {pointerType: "mouse"});
+        fireEvent.pointerEnter(onTheRight, {pointerType: "mouse"});
+        tooltip = screen.getByRole("tooltip");
+        expect([tooltip.style.top, tooltip.style.left, tooltip.style.right]).toEqual(["265px", "", "22px"]);
+    });
+
     it("can hide the options to leave the whole area to the model", () => {
         render(<JewelConfigurator />);
         fireEvent.click(screen.getByRole("button", {name: "Hide options"}));
@@ -316,6 +516,134 @@ describe("JewelConfigurator", () => {
         expect(onConfigurationChange).toHaveBeenCalledTimes(1); // the configuration itself did not change
     });
 
+    it("keeps the lights the way the user set them when the scene is rebuilt", () => {
+        const {rerender} = render(<JewelConfigurator assetsStaticFolderPrefix="/a" />);
+        fireEvent.click(light("bottom left"));
+        fireEvent.click(screen.getByRole("checkbox", {name: "Ambient light"}));
+
+        rerender(<JewelConfigurator assetsStaticFolderPrefix="/b" />);
+
+        expect(scenes()).toHaveLength(2);
+        expect(lastScene().setLightPosition.mock.calls).toEqual([[LightPosition.BOTTOM_LEFT]]);
+        expect(lastScene().setAmbientLight.mock.calls).toEqual([[true]]);
+    });
+
+    it.each(["#002243", "#0AF", "#fFa07A"])("takes the background colour as a CSS hex colour: %s", (color) => {
+        render(<JewelConfigurator backgroundColor={color} />);
+        expect(lastScene().options.backgroundColor).toBe(color);
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith(color);
+    });
+
+    it.each(["navy", "rgb(0, 34, 67)", "002243", "#0022", "#00224g", ""])("keeps its bottle green background when given %j, which is not a hex colour", (color) => {
+        render(<JewelConfigurator backgroundColor={color} />);
+        expect(lastScene().options.backgroundColor).toBe("#006a4e");
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#006a4e");
+    });
+
+    it("shows the backgrounds the jewel can be previewed on as squares of that colour, the host's one selected", () => {
+        render(<JewelConfigurator backgroundColor="#002243" />);
+        const squares = within(screen.getByRole("radiogroup", {name: "Background"})).getAllByRole("radio") as HTMLInputElement[];
+
+        expect(squares.map((square) => [square.getAttribute("aria-label"), square.style.backgroundColor, square.checked])).toEqual([
+            ["Default background", "rgb(0, 34, 67)", true],
+            ["Black background", "rgb(0, 0, 0)", false],
+            ["Gray background", "rgb(128, 128, 128)", false],
+            ["White background", "rgb(255, 255, 255)", false],
+        ]);
+    });
+
+    it("offers its own bottle green as the default background when the host gives none", () => {
+        render(<JewelConfigurator />);
+        expect(backdrop("Default").style.backgroundColor).toBe("rgb(0, 106, 78)");
+        expect(backdrop("Default").checked).toBe(true);
+
+        fireEvent.click(backdrop("Black"));
+        fireEvent.click(backdrop("Default"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#006a4e");
+    });
+
+    it("lets the user pick one background at a time, and go back to the host's", () => {
+        const onConfigurationChange = vi.fn();
+        render(<JewelConfigurator backgroundColor="#002243" onConfigurationChange={onConfigurationChange} />);
+
+        fireEvent.click(backdrop("White"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#ffffff");
+        expect(backdrop("White").checked).toBe(true);
+        expect(backdrop("Default").checked).toBe(false);
+
+        fireEvent.click(backdrop("Gray"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#808080");
+        expect(backdrop("White").checked).toBe(false);
+
+        fireEvent.click(backdrop("Black"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#000000");
+
+        fireEvent.click(backdrop("Default"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#002243");
+        expect(backdrop("Default").checked).toBe(true);
+
+        expect(onConfigurationChange).toHaveBeenCalledTimes(1); // a preview aid, not part of the configuration
+    });
+
+    it.each([
+        ["#000000", "Black"],
+        ["#808080", "Gray"],
+        ["#ffffff", "White"],
+        ["#FFF", "White"],
+        ["#000", "Black"],
+    ])("has no square for the host's background %s, which is one of the fixed ones: %s is selected", (color, name) => {
+        render(<JewelConfigurator backgroundColor={color} />);
+        const squares = within(screen.getByRole("radiogroup", {name: "Background"})).getAllByRole("radio") as HTMLInputElement[];
+
+        expect(squares.map((square) => square.getAttribute("aria-label"))).toEqual(["Black background", "Gray background", "White background"]);
+        expect(squares.filter((square) => square.checked)).toEqual([backdrop(name)]);
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith(color);
+    });
+
+    it("still lets the user switch between the fixed backgrounds when the host's is one of them", () => {
+        render(<JewelConfigurator backgroundColor="#000" />);
+
+        fireEvent.click(backdrop("White"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#ffffff");
+        expect(backdrop("White").checked).toBe(true);
+        expect(backdrop("Black").checked).toBe(false);
+
+        fireEvent.click(backdrop("Black"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#000000");
+        expect(backdrop("Black").checked).toBe(true);
+    });
+
+    it("brings the default square back when the host's background stops being one of the fixed ones", () => {
+        const {rerender} = render(<JewelConfigurator backgroundColor="#808080" />);
+        expect(screen.queryByRole("radio", {name: "Default background"})).toBeNull();
+
+        rerender(<JewelConfigurator backgroundColor="#002243" />);
+        expect(backdrop("Default").checked).toBe(true);
+        expect(backdrop("Gray").checked).toBe(false);
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#002243");
+
+        rerender(<JewelConfigurator backgroundColor="#ffffff" />);
+        expect(screen.queryByRole("radio", {name: "Default background"})).toBeNull();
+        expect(backdrop("White").checked).toBe(true);
+    });
+
+    it("keeps the background the user picked when the host changes its own, or the scene is rebuilt", () => {
+        const {rerender} = render(<JewelConfigurator assetsStaticFolderPrefix="/a" backgroundColor="#002243" />);
+        fireEvent.click(backdrop("Gray"));
+        const calls = lastScene().setBackgroundColor.mock.calls.length;
+
+        rerender(<JewelConfigurator assetsStaticFolderPrefix="/a" backgroundColor="#440000" />);
+        expect(lastScene().setBackgroundColor).toHaveBeenCalledTimes(calls);
+        expect(backdrop("Default").style.backgroundColor).toBe("rgb(68, 0, 0)");
+
+        rerender(<JewelConfigurator assetsStaticFolderPrefix="/b" backgroundColor="#440000" />);
+        expect(scenes()).toHaveLength(2);
+        expect(lastScene().options.backgroundColor).toBe("#808080");
+
+        fireEvent.click(backdrop("Default"));
+        expect(lastScene().setBackgroundColor).toHaveBeenLastCalledWith("#440000");
+    });
+
     it("is not disturbed by option lists that are recreated on every render", () => {
         const onConfigurationChange = vi.fn();
         const {rerender} = render(<JewelConfigurator diamondShapes={[DiamondShapes.SHAPE_OVAL]} onConfigurationChange={onConfigurationChange} />);
@@ -337,5 +665,19 @@ describe("JewelConfigurator", () => {
         fireEvent.change(shapes[0], {target: {value: "oval"}});
         expect(shapes.map((select) => select.value)).toEqual(["oval", "heart"]);
         expect(scenes()[1].setConfiguration).toHaveBeenCalledTimes(1);
+
+        // each one has its own light
+        const [first, second] = screen.getAllByRole("radio", {name: "Light from the top right"}) as HTMLInputElement[];
+        fireEvent.click(first);
+        expect(first.checked).toBe(true);
+        expect(second.checked).toBe(false);
+        expect(scenes()[1].setLightPosition).toHaveBeenCalledTimes(1);
+
+        // and its own background
+        const [, white] = screen.getAllByRole("radio", {name: "White background"}) as HTMLInputElement[];
+        fireEvent.click(white);
+        expect(white.checked).toBe(true);
+        expect(scenes()[1].setBackgroundColor).toHaveBeenLastCalledWith("#ffffff");
+        expect(scenes()[0].setBackgroundColor).toHaveBeenCalledTimes(1);
     });
 });

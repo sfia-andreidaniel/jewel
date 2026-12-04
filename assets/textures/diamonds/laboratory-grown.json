@@ -1,14 +1,14 @@
 {
   "name": "Laboratory grown",
   "color": "#ffffff",
-  "transmission": 1,
+  "transmission": 0.85,
   "ior": 2.417,
   "dispersion": 6,
   "roughness": 0,
   "metalness": 0,
   "attenuationColor": "#eef6ff",
   "attenuationDistance": 60,
-  "envMapIntensity": 1.5,
+  "envMapIntensity": 3,
   "facetColor": "#e9f3ff",
-  "facetIntensity": 1.6
+  "facetIntensity": 2.8
 }

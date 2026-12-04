@@ -27,6 +27,7 @@ import {DiamondColors} from "../types/DiamondColors";
 import {JewelConfiguration} from "../types/JewelConfiguration";
 import {JewelrySlot} from "../types/JewelrySlot";
 import {MetalTypes} from "../types/MetalTypes";
+import {LightPosition} from "./LightPosition";
 import {AssembledModel, ModelAssembler, ModelAssets, SettingAssets} from "./ModelAssembler";
 import {createStudioEnvironment, disposeStudioEnvironment} from "./StudioEnvironment";
 
@@ -45,6 +46,13 @@ const INITIAL_ZOOM = 1.2;
 const MAX_ZOOM_OUT = 3;
 const INITIAL_VIEW = new Vector3(0.55, 0.62, 1).normalize();
 const UP = new Vector3(0, 1, 0);
+/** Where the light sits for each position: [degrees to the viewer's right, degrees above the jewel]. */
+const LIGHT_ANGLES: Record<LightPosition, [number, number]> = {
+    [LightPosition.TOP_LEFT]: [-50, 40],
+    [LightPosition.TOP_RIGHT]: [50, 40],
+    [LightPosition.BOTTOM_LEFT]: [-50, -25],
+    [LightPosition.BOTTOM_RIGHT]: [50, -25],
+};
 
 /**
  * The three.js side of the configurator: owns the canvas, the camera and its orbit controls,
@@ -56,7 +64,8 @@ export class ConfiguratorScene {
     private readonly scene = new Scene();
     private readonly camera = new PerspectiveCamera(30, 1, 0.1, 1000);
     private readonly controls: OrbitControls;
-    private readonly environment: Texture;
+    private environment: Texture | null = null;
+    private ambientLight: boolean | null = null;
     private readonly background: Color;
     private readonly paths: AssetPaths;
 
@@ -66,6 +75,9 @@ export class ConfiguratorScene {
     private radius = 1;
     /** Closest camera distance at which that sphere still fits the canvas. */
     private fitDistance = 1;
+    /** Direction of the light, in radians: to the viewer's right, and above the jewel. */
+    private lightAzimuth = 0;
+    private lightElevation = 0;
     private request = 0;
     private disposed = false;
 
@@ -82,15 +94,10 @@ export class ConfiguratorScene {
         container.appendChild(renderer.domElement);
         this.renderer = renderer;
 
-        // image based lighting: metal and diamond are all about what they reflect
-        const pmrem = new PMREMGenerator(renderer);
-        const studio = createStudioEnvironment();
-        this.environment = pmrem.fromScene(studio, 0.02).texture;
-        disposeStudioEnvironment(studio);
-        pmrem.dispose();
         this.background = new Color(options.backgroundColor);
-        this.scene.environment = this.environment;
         this.scene.background = this.background;
+        this.setAmbientLight(false);
+        this.setLightPosition(LightPosition.TOP_LEFT);
 
         this.camera.position.copy(INITIAL_VIEW).multiplyScalar(INITIAL_ZOOM * this.fitDistance);
         const controls = new OrbitControls(this.camera, renderer.domElement);
@@ -136,6 +143,34 @@ export class ConfiguratorScene {
         this.background.set(color);
     }
 
+    /**
+     * Switches the ambient light on or off. Off, the lamp is the only light there is and
+     * whatever it does not reach stays dark.
+     */
+    public setAmbientLight(enabled: boolean): void {
+        if (enabled === this.ambientLight) {
+            return;
+        }
+        this.ambientLight = enabled;
+        // image based lighting: metal and diamond are all about what they reflect, so the
+        // lights are things to reflect (a lamp, a glowing room) rather than three.js lights
+        const pmrem = new PMREMGenerator(this.renderer);
+        const studio = createStudioEnvironment(enabled);
+        const environment = pmrem.fromScene(studio, 0.02).texture;
+        disposeStudioEnvironment(studio);
+        pmrem.dispose();
+        this.environment?.dispose();
+        this.environment = environment;
+        this.scene.environment = environment;
+    }
+
+    /** Moves the light. Positions are as the viewer sees them, wherever the camera is. */
+    public setLightPosition(position: LightPosition): void {
+        const [azimuth, elevation] = LIGHT_ANGLES[position];
+        this.lightAzimuth = MathUtils.degToRad(azimuth);
+        this.lightElevation = MathUtils.degToRad(elevation);
+    }
+
     /** Moves the camera closer (factor < 1) or further away (factor > 1), within the allowed range. */
     public zoomBy(factor: number): void {
         this.camera.position.multiplyScalar(factor).clampLength(this.controls.minDistance, this.controls.maxDistance);
@@ -162,13 +197,17 @@ export class ConfiguratorScene {
         this.renderer.setAnimationLoop(null);
         this.controls.dispose();
         this.clearModel();
-        this.environment.dispose();
+        (this.environment as Texture).dispose();
         this.renderer.dispose();
         this.renderer.domElement.remove();
     }
 
     private readonly render = (): void => {
         this.controls.update();
+        // the lamp of the environment hangs on +Z: swing it to its place beside the viewer, so
+        // the light stays put on screen while the jewel turns under it
+        const {x, z} = this.camera.position;
+        this.scene.environmentRotation.set(-this.lightElevation, Math.atan2(x, z) + this.lightAzimuth, 0, "YXZ");
         this.renderer.render(this.scene, this.camera);
     };
 

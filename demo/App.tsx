@@ -12,8 +12,9 @@ export function App() {
         <>
             <h1>Jewel configurator</h1>
             <p>
-                Two independent configurators on one page. Drag the bottom-right corner of a box to resize it:
-                the configurator follows its parent. The second one only offers a few shapes and rings.
+                Two independent configurators on one page. The first one is 90% of the page width: resize the
+                browser window and it follows. You can also drag the bottom-right corner of a box to resize it.
+                The second one only offers a few shapes and rings.
             </p>
             <div className="demo-grid">
                 <div>

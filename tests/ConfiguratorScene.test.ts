@@ -1,7 +1,8 @@
-import {Box3, Color, Group, MathUtils, Object3D, PerspectiveCamera, Scene, Sphere, Texture} from "three";
+import {Box3, Color, Group, MathUtils, Object3D, PerspectiveCamera, Scene, Sphere, Texture, Vector3} from "three";
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {AssetLoader} from "../src/assets/AssetLoader";
 import {ConfiguratorScene} from "../src/scene/ConfiguratorScene";
+import {LightPosition} from "../src/scene/LightPosition";
 import {DiamondCarats} from "../src/types/DiamondCarats";
 import {DiamondColors} from "../src/types/DiamondColors";
 import {DiamondCuts} from "../src/types/DiamondCuts";
@@ -20,7 +21,8 @@ interface FakeRenderer {
     dispose: ReturnType<typeof vi.fn>;
 }
 
-const gl = vi.hoisted(() => ({renderers: [] as unknown[], environments: [] as unknown[]}));
+/** `rooms` is how bright the room of each generated environment was: dim, or glowing with ambient light. */
+const gl = vi.hoisted(() => ({renderers: [] as unknown[], environments: [] as unknown[], rooms: [] as number[]}));
 
 // jsdom has no WebGL: swap the two classes that need a GL context, keep the rest of three.js real
 vi.mock("three", async (importOriginal) => {
@@ -42,8 +44,10 @@ vi.mock("three", async (importOriginal) => {
     class PMREMGenerator {
         public dispose = vi.fn();
 
-        public fromScene() {
+        public fromScene(studio: import("three").Scene) {
             const texture = new actual.Texture();
+            const room = studio.children[0] as import("three").Mesh;
+            gl.rooms.push((room.material as import("three").MeshBasicMaterial).color.r);
             gl.environments.push(texture);
             return {texture};
         }
@@ -117,6 +121,15 @@ function halfAngles(camera: PerspectiveCamera) {
     return {vertical, horizontal: Math.atan(Math.tan(vertical) * camera.aspect)};
 }
 
+/** Where the lamp of the environment (which hangs on +Z until rotated) is, as the viewer sees it. */
+function lampAsSeenBy(world: Scene, camera: PerspectiveCamera) {
+    const lamp = new Vector3(0, 0, 1).applyEuler(world.environmentRotation);
+    camera.updateMatrixWorld();
+    const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const towardsViewer = new Vector3(camera.position.x, 0, camera.position.z).normalize();
+    return {right: lamp.dot(right), up: lamp.y, front: lamp.dot(towardsViewer)};
+}
+
 function deferred<T>() {
     let resolve!: (value: T) => void;
     let reject!: (reason: Error) => void;
@@ -130,6 +143,7 @@ function deferred<T>() {
 beforeEach(() => {
     gl.renderers.length = 0;
     gl.environments.length = 0;
+    gl.rooms.length = 0;
     document.body.innerHTML = "";
     loadModel.mockReset();
     loadJson.mockReset();
@@ -283,6 +297,78 @@ describe("ConfiguratorScene", () => {
         const stopped = camera.position.clone();
         frame();
         expect(camera.position.distanceTo(stopped)).toBeCloseTo(0, 6);
+    });
+
+    it("lights the jewel from the top left until told otherwise", () => {
+        const {world, camera} = setup();
+        const lamp = lampAsSeenBy(world, camera);
+
+        expect(lamp.right).toBeLessThan(-0.3);
+        expect(lamp.up).toBeGreaterThan(0.3);
+        expect(lamp.front).toBeGreaterThan(0.3);
+    });
+
+    it.each([
+        [LightPosition.TOP_LEFT, -1, 1],
+        [LightPosition.TOP_RIGHT, 1, 1],
+        [LightPosition.BOTTOM_LEFT, -1, -1],
+        [LightPosition.BOTTOM_RIGHT, 1, -1],
+    ])("moves the light to the %s", (position, side, height) => {
+        const {scene, frame} = setup();
+        scene.setLightPosition(position);
+        const {world, camera} = frame();
+        const lamp = lampAsSeenBy(world, camera);
+
+        expect(lamp.right * side).toBeGreaterThan(0.3);
+        expect(lamp.up * height).toBeGreaterThan(0.3);
+        expect(lamp.front).toBeGreaterThan(0.3); // always on the viewer's side of the jewel
+    });
+
+    it("keeps the light where it is on screen while the view turns around the jewel", async () => {
+        const {scene, world, camera, frame} = setup();
+        await scene.setConfiguration(loose);
+        scene.setLightPosition(LightPosition.BOTTOM_RIGHT);
+        frame();
+        const before = lampAsSeenBy(world, camera);
+        const rotation = world.environmentRotation.clone();
+
+        scene.rotateBy(2);
+        frame();
+
+        expect(world.environmentRotation.y).toBeCloseTo(rotation.y + 2);
+        const after = lampAsSeenBy(world, camera);
+        expect(after.right).toBeCloseTo(before.right);
+        expect(after.up).toBeCloseTo(before.up);
+        expect(after.front).toBeCloseTo(before.front);
+    });
+
+    it("has only the lamp, in a dark room, until told otherwise", () => {
+        const {scene, world} = setup();
+
+        expect(gl.rooms).toHaveLength(1);
+        expect(gl.rooms[0]).toBeLessThan(0.05);
+
+        scene.setAmbientLight(false); // nothing to do
+        expect(gl.environments).toHaveLength(1);
+        expect(world.environment).toBe(gl.environments[0]);
+    });
+
+    it("switches the ambient light on and off, making the whole room glow a little", () => {
+        const {scene, world} = setup();
+        const dark = vi.spyOn(gl.environments[0] as Texture, "dispose");
+
+        scene.setAmbientLight(true);
+
+        expect(gl.rooms[1]).toBeGreaterThan(gl.rooms[0] * 4);
+        expect(world.environment).toBe(gl.environments[1]);
+        expect(dark).toHaveBeenCalledTimes(1);
+
+        const lit = vi.spyOn(gl.environments[1] as Texture, "dispose");
+        scene.setAmbientLight(false);
+
+        expect(gl.rooms[2]).toBe(gl.rooms[0]);
+        expect(world.environment).toBe(gl.environments[2]);
+        expect(lit).toHaveBeenCalledTimes(1);
     });
 
     it("changes the background colour", () => {
