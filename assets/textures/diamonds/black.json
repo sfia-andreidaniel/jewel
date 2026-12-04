@@ -1,0 +1,14 @@
+{
+  "name": "Black",
+  "color": "#08080a",
+  "transmission": 0,
+  "ior": 2.417,
+  "dispersion": 0,
+  "roughness": 0.06,
+  "metalness": 0.55,
+  "attenuationColor": "#000000",
+  "attenuationDistance": 1,
+  "envMapIntensity": 1.8,
+  "facetColor": "#000000",
+  "facetIntensity": 0
+}

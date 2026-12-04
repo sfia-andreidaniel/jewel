@@ -1,0 +1,14 @@
+{
+  "name": "Fancy blue",
+  "color": "#d6ecff",
+  "transmission": 1,
+  "ior": 2.417,
+  "dispersion": 5,
+  "roughness": 0,
+  "metalness": 0,
+  "attenuationColor": "#2f7fe0",
+  "attenuationDistance": 6,
+  "envMapIntensity": 1.5,
+  "facetColor": "#7db8ff",
+  "facetIntensity": 1.5
+}

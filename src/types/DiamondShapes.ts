@@ -1,0 +1,17 @@
+export enum DiamondShapes {
+    SHAPE_ASSCHER = 'asscher',
+    SHAPE_CUSHION = 'cushion',
+    SHAPE_EMERALD = 'emerald',
+    SHAPE_HEART = 'heart',
+    SHAPE_MARQUISE = 'marquise',
+    SHAPE_OLD_EUROPEAN = 'old-european',
+    SHAPE_OLD_MINE = 'old-mine',
+    SHAPE_OVAL = 'oval',
+    SHAPE_PEAR = 'pear',
+    SHAPE_PRINCESS = 'princess',
+    SHAPE_RADIANT = 'radiant',
+    SHAPE_ROSE = 'rose',
+    SHAPE_ROUND = 'round',
+    SHAPE_ROUND_BRILLIANT = 'round-brilliant',
+    SHAPE_TRILLION = 'trillion',
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Colorless",
+  "color": "#ffffff",
+  "transmission": 1,
+  "ior": 2.417,
+  "dispersion": 6,
+  "roughness": 0,
+  "metalness": 0,
+  "attenuationColor": "#ffffff",
+  "attenuationDistance": 100,
+  "envMapIntensity": 1.5,
+  "facetColor": "#f4f8ff",
+  "facetIntensity": 1.6
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Champagne brown",
+  "color": "#f1dcc6",
+  "transmission": 1,
+  "ior": 2.417,
+  "dispersion": 4,
+  "roughness": 0,
+  "metalness": 0,
+  "attenuationColor": "#8a5327",
+  "attenuationDistance": 5,
+  "envMapIntensity": 1.4,
+  "facetColor": "#c98f5c",
+  "facetIntensity": 1.4
+}

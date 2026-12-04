@@ -1,0 +1,18 @@
+{
+  "name": "Ideal",
+  "description": "Tolkowsky ideal proportions. Lengths are fractions of the girdle width; angles are in degrees.",
+  "proportions": {
+    "table": 0.53,
+    "crownHeight": 0.162,
+    "crownAngle": 34.5,
+    "pavilionDepth": 0.431,
+    "pavilionAngle": 40.75,
+    "girdle": 0.03,
+    "starLength": 0.5,
+    "lowerHalfLength": 0.77
+  },
+  "optics": {
+    "brilliance": 1.0,
+    "fire": 1.0
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Fancy green",
+  "color": "#dcf7e2",
+  "transmission": 1,
+  "ior": 2.417,
+  "dispersion": 5,
+  "roughness": 0,
+  "metalness": 0,
+  "attenuationColor": "#35b869",
+  "attenuationDistance": 6,
+  "envMapIntensity": 1.5,
+  "facetColor": "#86e0a6",
+  "facetIntensity": 1.5
+}
