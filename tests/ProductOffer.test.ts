@@ -82,22 +82,22 @@ describe("ProductOffer", () => {
         });
 
         expect(offer.options).toEqual({...ALL_OPTIONS, diamondCarats: [DiamondCarats.CARATS_2]});
-        expect(offer.text("diamondCarats", "2", "2 ct")).toBe("Two"); // the first of the two
+        expect(offer.describe("diamondCarats", "2", "2 ct")).toEqual({label: "Two", price: null}); // the first of the two
         expect(new ProductOffer({...ring, jewelry: {}}).options).toEqual(ALL_OPTIONS);
     });
 
     it("shows what the shop sells under the shop's name and price, and the rest under its own name", () => {
         const offer = new ProductOffer(diamond);
 
-        expect(offer.text("diamondShapes", "oval", "Oval shape")).toBe("Oval — 84,50 LEI");
-        expect(offer.text("diamondShapes", "pear", "Pear")).toBe("Pară — 100 LEI");
-        expect(offer.text("diamondColors", "brown", "Brown diamond")).toBe("Brown");
-        expect(offer.text("diamondCuts", "ideal", "Ideal")).toBe("Ideal cut — price on demand");
-        expect(offer.text("diamondCarats", "3", "3 ct")).toBe("3 carats — ≈ 9.900 LEI");
-        expect(offer.text("jewelryTypes", "ring", "Ring")).toBe("Ring");
+        expect(offer.describe("diamondShapes", "oval", "Oval shape")).toEqual({label: "Oval", price: "84,50 LEI"});
+        expect(offer.describe("diamondShapes", "pear", "Pear")).toEqual({label: "Pară", price: "100 LEI"});
+        expect(offer.describe("diamondColors", "brown", "Brown diamond")).toEqual({label: "Brown", price: null}); // free
+        expect(offer.describe("diamondCuts", "ideal", "Ideal")).toEqual({label: "Ideal cut", price: "On demand"});
+        expect(offer.describe("diamondCarats", "3", "3 ct")).toEqual({label: "3 carats", price: "≈ 9.900 LEI"});
+        expect(offer.describe("jewelryTypes", "ring", "Ring")).toEqual({label: "Ring", price: null});
         // a value is looked up in its own class
-        expect(offer.text("metalTypes", "oval", "Oval metal")).toBe("Oval metal");
-        expect(new ProductOffer(ring).text("jewelryTypes", "ring", "Ring")).toBe("Engagement ring — 1.200 EUR");
+        expect(offer.describe("metalTypes", "oval", "Oval metal")).toEqual({label: "Oval metal", price: null});
+        expect(new ProductOffer(ring).describe("jewelryTypes", "ring", "Ring")).toEqual({label: "Engagement ring", price: "1.200 EUR"});
     });
 
     it("writes a price in the currency of the product", () => {
@@ -106,11 +106,9 @@ describe("ProductOffer", () => {
         expect(offer.formatPrice({valueInCents: 5})).toBe("0,05 EUR");
         expect(offer.formatPrice({valueInCents: 123456})).toBe("1.234,56 EUR");
         expect(offer.formatPrice({valueInCents: 20000, flag: "approx"})).toBe("≈ 200 EUR");
-        expect(offer.formatPrice({flag: "on-demand"})).toBe("price on demand");
+        expect(offer.formatPrice({flag: "on-demand"})).toBe("On demand");
         expect(offer.formatPrice(0)).toBeNull();
         expect(offer.formatPrice({valueInCents: 0})).toBeNull();
-        expect(offer.priced("Gold", {valueInCents: 100})).toBe("Gold — 1 EUR");
-        expect(offer.priced("Silver", 0)).toBe("Silver");
     });
 
     it("keeps the classes which are not drawn, except the ones with nothing to choose from", () => {

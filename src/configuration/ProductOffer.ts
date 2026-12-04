@@ -62,26 +62,20 @@ export class ProductOffer {
 
     /**
      * How a value is shown to the user: under the shop's name and with the shop's price when the
-     * shop sells it, under the configurator's own name (`fallback`) otherwise.
+     * shop sells it, under the configurator's own name (`fallback`) and without a price otherwise.
      */
-    public text(list: OptionList, value: string, fallback: string): string {
+    public describe(list: OptionList, value: string, fallback: string): {label: string; price: string | null} {
         const choice = this.choices.get(`${list}:${value}`);
-        return choice ? this.priced(choice.label, choice.price) : fallback;
+        return choice ? {label: choice.label, price: this.formatPrice(choice.price)} : {label: fallback, price: null};
     }
 
-    /** "Oval — 84,50 LEI". What is free shows no price. */
-    public priced(label: string, price: ProductConfigurationPrice<string>): string {
-        const text = this.formatPrice(price);
-        return text === null ? label : `${label} — ${text}`;
-    }
-
-    /** The price the way the user reads it, `null` for what is free. */
+    /** The price the way the user reads it on a choice, `null` for what is free. */
     public formatPrice(price: ProductConfigurationPrice<string>): string | null {
         if (price === 0) {
             return null;
         }
         if (!("valueInCents" in price)) {
-            return "price on demand";
+            return "On demand";
         }
         if (price.valueInCents === 0) {
             return null;

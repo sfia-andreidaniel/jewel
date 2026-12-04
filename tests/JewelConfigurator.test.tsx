@@ -3,6 +3,7 @@ import {renderToString} from "react-dom/server";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {DiamondCompatibility} from "../src/compatibilities/DiamondCompatibility";
 import {JewelConfigurator} from "../src/components/JewelConfigurator";
+import {ALL_OPTIONS, ConfigurationResolver} from "../src/configuration/ConfigurationResolver";
 import {LightPosition} from "../src/scene/LightPosition";
 import {DiamondCarats} from "../src/types/DiamondCarats";
 import {DiamondColors} from "../src/types/DiamondColors";
@@ -116,11 +117,32 @@ const shopRing: ProductConfigurationChoices<string> = {
 
 const scenes = () => world.scenes as FakeScene[];
 const lastScene = () => scenes().at(-1) as FakeScene;
-const field = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
-const choose = (name: string, value: string) => fireEvent.change(field(name), {target: {value}});
+/** The choices of a section of the property panel: radio buttons, each the face of its button. */
+const choices = (name: string) => within(screen.getByRole("radiogroup", {name})).getAllByRole("radio") as HTMLInputElement[];
+const choice = (name: string, value: string) => choices(name).find((radio) => radio.value === value) as HTMLInputElement;
+const choose = (name: string, value: string) => fireEvent.click(choice(name, value));
+/** What is picked in a section. */
+const picked = (name: string) => choices(name).filter((radio) => radio.checked).map((radio) => radio.value);
+const section = (name: string) => screen.queryByRole("radiogroup", {name});
+/** The title of a section, which folds it away and brings it back. */
+const header = (name: string) => Array.from(document.querySelectorAll(".jewel-configurator__section-title"))
+    .find((title) => title.textContent === name)?.closest("button") as HTMLButtonElement;
+const titles = () => Array.from(document.querySelectorAll(".jewel-configurator__section-title")).map((node) => node.textContent);
 const light = (name: string) => screen.getByRole("radio", {name: `Light from the ${name}`}) as HTMLInputElement;
 const backdrop = (name: string) => screen.getByRole("radio", {name: `${name} background`}) as HTMLInputElement;
-const optionsOf = (name: string) => within(field(name)).getAllByRole("option").map((option) => option.textContent);
+/** What the buttons of a section say: the name of each choice, and under it its price when it has one. */
+const optionsOf = (name: string) => choices(name)
+    .map((radio) => Array.from(radio.parentElement!.querySelectorAll(".jewel-configurator__choice-text")).map((line) => line.textContent).join(" — "));
+/** The button of a choice: the label around its radio button. */
+const button = (name: string, value: string) => choice(name, value).parentElement as HTMLLabelElement;
+/** Makes a choice too narrow for what it says, or wide enough again: jsdom lays nothing out. */
+const squeeze = (name: string, value: string, cut = true) => {
+    for (const line of button(name, value).querySelectorAll(".jewel-configurator__choice-text")) {
+        Object.defineProperty(line, "scrollWidth", {configurable: true, value: cut ? 90 : 40});
+        Object.defineProperty(line, "clientWidth", {configurable: true, value: 40});
+    }
+};
+const tooltip = () => screen.queryByRole("tooltip");
 
 beforeEach(() => {
     world.scenes.length = 0;
@@ -138,7 +160,7 @@ describe("JewelConfigurator", () => {
     it("renders only an empty shell on the server", () => {
         const html = renderToString(<JewelConfigurator config={diamond} />);
         expect(html).toContain("jewel-configurator__viewport");
-        expect(html).not.toContain("<select");
+        expect(html).not.toContain("<input");
         expect(html).not.toContain("<button");
         expect(scenes()).toHaveLength(0);
     });
@@ -176,8 +198,7 @@ describe("JewelConfigurator", () => {
 
     it("lists the diamond steps in order, then the jewelry", () => {
         render(<JewelConfigurator config={diamond} />);
-        const labels = Array.from(document.querySelectorAll(".jewel-configurator__label")).map((node) => node.textContent);
-        expect(labels).toEqual(["Diamond cut", "Size", "Shape", "Color", "Jewelry"]);
+        expect(titles()).toEqual(["Diamond cut", "Size", "Shape", "Color", "Jewelry"]);
         expect(optionsOf("Size")).toEqual(Object.values(DiamondCarats).map((carats) => `${carats} ct`));
         expect(optionsOf("Shape")).toContain("Round brilliant");
         expect(optionsOf("Jewelry")).toEqual(["Diamond only", "Earring", "Ring"]);
@@ -188,9 +209,9 @@ describe("JewelConfigurator", () => {
 
         expect(optionsOf("Shape")).toEqual(["Pară — 100 LEI", "Oval — 84,50 LEI"]);
         expect(optionsOf("Color")).toEqual(["Brown", "VVS-SI"]); // free: no price to show
-        expect(optionsOf("Size")).toEqual(["1 carat — ≈ 2.500 LEI", "2 carats — price on demand"]);
-        expect(field("Shape").value).toBe("pear");
-        expect(field("Color").value).toBe("brown");
+        expect(optionsOf("Size")).toEqual(["1 carat — ≈ 2.500 LEI", "2 carats — On demand"]);
+        expect(picked("Shape")).toEqual(["pear"]);
+        expect(picked("Color")).toEqual(["brown"]);
     });
 
     it("offers everything of the classes the shop leaves out, under its own names and without prices", () => {
@@ -229,19 +250,18 @@ describe("JewelConfigurator", () => {
     it("asks for the classes which are not drawn too, and reports the attribute picked in each", () => {
         const onConfigurationChange = vi.fn();
         render(<JewelConfigurator config={shopDiamond} onConfigurationChange={onConfigurationChange} />);
-        const labels = Array.from(document.querySelectorAll(".jewel-configurator__label")).map((node) => node.textContent);
 
         // after everything that is drawn; a class with nothing to choose from is not asked for
-        expect(labels).toEqual(["Diamond cut", "Size", "Shape", "Color", "Jewelry", "Certificare GIA", "Engraving"]);
+        expect(titles()).toEqual(["Diamond cut", "Size", "Shape", "Color", "Jewelry", "Certificare GIA", "Engraving"]);
         expect(optionsOf("Certificare GIA")).toEqual(["Cu certificare — 324,54 LEI", "Fara certificare"]);
-        expect(field("Certificare GIA").selectedIndex).toBe(0);
+        expect(picked("Certificare GIA")).toEqual(["0"]);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             otherAttributes: [{classId: 434, attributeId: 9293}, {classId: "engraving", attributeId: "none"}],
         }));
 
         choose("Certificare GIA", "1");
 
-        expect(field("Certificare GIA").selectedIndex).toBe(1);
+        expect(picked("Certificare GIA")).toEqual(["1"]);
         expect(onConfigurationChange).toHaveBeenCalledTimes(2);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             otherAttributes: [{classId: 434, attributeId: 30023}, {classId: "engraving", attributeId: "none"}],
@@ -310,9 +330,8 @@ describe("JewelConfigurator", () => {
     it("always mounts a diamond on a jewelry product, which comes first", () => {
         const onConfigurationChange = vi.fn();
         render(<JewelConfigurator config={shopRing} onConfigurationChange={onConfigurationChange} />);
-        const labels = Array.from(document.querySelectorAll(".jewel-configurator__label")).map((node) => node.textContent);
 
-        expect(labels).toEqual(["Jewelry", "Setting", "Metal", "Diamond cut", "Size", "Shape", "Color"]);
+        expect(titles()).toEqual(["Jewelry", "Setting", "Metal", "Diamond cut", "Size", "Shape", "Color"]);
         expect(optionsOf("Jewelry")).toEqual(["Engagement ring — 1.200 EUR"]); // no "Diamond only"
         expect(optionsOf("Metal")).toEqual(["Platinum 950 — 2.400 EUR", "Silver"]);
         // the diamond is the shop's other product: any that fits can be picked
@@ -360,7 +379,7 @@ describe("JewelConfigurator", () => {
         choose("Shape", "princess");
         choose("Jewelry", "earring"); // the jewelry is the product: the diamond gives way
 
-        expect(within(field("Jewelry")).getAllByRole("option").every((option) => !(option as HTMLOptionElement).disabled)).toBe(true);
+        expect(choices("Jewelry").every((radio) => !radio.disabled)).toBe(true);
         expect(optionsOf("Shape")).toEqual(["Heart", "Pear"]);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             diamond: expect.objectContaining({shape: DiamondShapes.SHAPE_HEART}),
@@ -382,7 +401,7 @@ describe("JewelConfigurator", () => {
         );
 
         expect(optionsOf("Jewelry")).toEqual(["Diamond only"]);
-        expect(screen.queryByLabelText("Setting")).toBeNull();
+        expect(section("Setting")).toBeNull();
         expect(onConfigurationChange.mock.lastCall?.[0]).not.toHaveProperty("jewelry");
     });
 
@@ -393,7 +412,7 @@ describe("JewelConfigurator", () => {
         choose("Size", "2.5");
         choose("Shape", "marquise");
         choose("Color", "green");
-        choose("Diamond cut", "ideal");
+        choose("Diamond cut", "ideal"); // the only cut there is: already picked
 
         expect(onConfigurationChange).toHaveBeenCalledTimes(4); // initial + 3 real changes
         expect(onConfigurationChange).toHaveBeenLastCalledWith({
@@ -412,11 +431,31 @@ describe("JewelConfigurator", () => {
         }));
     });
 
+    it("lets the user pick another cut, once there is more than one to draw", () => {
+        const brilliant = "brilliant" as DiamondCuts;
+        ALL_OPTIONS.diamondCuts.push(brilliant);
+        try {
+            const onConfigurationChange = vi.fn();
+            render(<JewelConfigurator config={diamond} onConfigurationChange={onConfigurationChange} />);
+            expect(optionsOf("Diamond cut")).toEqual(["Ideal", "Brilliant"]);
+
+            choose("Diamond cut", brilliant);
+
+            expect(picked("Diamond cut")).toEqual([brilliant]);
+            expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
+                diamond: expect.objectContaining({cut: brilliant}),
+            }));
+            expect(lastScene().setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({diamondCut: brilliant}));
+        } finally {
+            ALL_OPTIONS.diamondCuts.pop();
+        }
+    });
+
     it("asks for a setting and a metal once a jewelry type is chosen", () => {
         const onConfigurationChange = vi.fn();
         render(<JewelConfigurator config={diamond} onConfigurationChange={onConfigurationChange} />);
-        expect(screen.queryByLabelText("Setting")).toBeNull();
-        expect(screen.queryByLabelText("Metal")).toBeNull();
+        expect(section("Setting")).toBeNull();
+        expect(section("Metal")).toBeNull();
 
         choose("Shape", "pear");
         choose("Jewelry", "earring");
@@ -444,7 +483,7 @@ describe("JewelConfigurator", () => {
         }));
 
         choose("Jewelry", "");
-        expect(screen.queryByLabelText("Setting")).toBeNull();
+        expect(section("Setting")).toBeNull();
         expect(onConfigurationChange.mock.lastCall?.[0]).not.toHaveProperty("jewelry");
         expect(lastScene().setConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({
             jewelryType: null,
@@ -463,7 +502,7 @@ describe("JewelConfigurator", () => {
         choose("Shape", "heart"); // a heart cannot be channel set
 
         expect(optionsOf("Setting")).toEqual(["Bezel", "Halo", "V prong tips"]);
-        expect(field("Setting").value).toBe("bezel");
+        expect(picked("Setting")).toEqual(["bezel"]);
         expect(onConfigurationChange).toHaveBeenLastCalledWith(expect.objectContaining({
             diamond: expect.objectContaining({shape: DiamondShapes.SHAPE_HEART}),
             jewelry: {type: JewelryType.RING, metal: MetalTypes.METAL_GOLD},
@@ -479,10 +518,495 @@ describe("JewelConfigurator", () => {
         vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockReturnValue([JewelrySlot.SLOT_TENSION]);
         render(<JewelConfigurator config={diamond} />);
 
-        const earring = within(field("Jewelry")).getByRole("option", {name: "Earring (not for this shape)"}) as HTMLOptionElement;
-        const ring = within(field("Jewelry")).getByRole("option", {name: "Ring"}) as HTMLOptionElement;
-        expect(earring.disabled).toBe(true);
-        expect(ring.disabled).toBe(false);
+        expect(optionsOf("Jewelry")).toEqual(["Diamond only", "Earring — not for this shape", "Ring"]);
+        expect(choices("Jewelry").map((radio) => radio.disabled)).toEqual([false, true, false]);
+        // why it cannot be picked is small print, not a price
+        expect(button("Jewelry", "earring").querySelector(".jewel-configurator__choice-note .jewel-configurator__choice-text")?.textContent)
+            .toBe("not for this shape");
+        expect(button("Jewelry", "earring").querySelector(".jewel-configurator__choice-price")).toBeNull();
+    });
+
+    it("shows every class as a section: a title, a rule, and its choices as buttons of which one is picked", () => {
+        render(<JewelConfigurator config={shopDiamond} />);
+        const sections = Array.from(document.querySelectorAll(".jewel-configurator__section"));
+
+        expect(sections).toHaveLength(7);
+        for (const part of sections) {
+            const [title, rule, group] = Array.from(part.children);
+            expect(title).toBe(part.querySelector("button.jewel-configurator__section-header"));
+            expect(rule.tagName).toBe("HR");
+            expect(group.className).toBe("jewel-configurator__choices");
+            expect(group.getAttribute("role")).toBe("radiogroup");
+            expect(group.getAttribute("aria-label")).toBe(title.querySelector(".jewel-configurator__section-title")?.textContent);
+
+            // radio buttons of one group, each inside the button it is the face of
+            const radios = Array.from(group.querySelectorAll("input"));
+            expect(radios.length).toBe(group.children.length);
+            expect(radios.every((radio) => radio.type === "radio" && radio.parentElement?.tagName === "LABEL")).toBe(true);
+            expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
+            expect(radios.filter((radio) => radio.checked)).toHaveLength(1);
+        }
+        // one group per section
+        expect(new Set(sections.map((part) => part.querySelector("input")?.name)).size).toBe(7);
+        expect(document.querySelector(".jewel-configurator__panel select")).toBeNull();
+    });
+
+    it("writes the price of a choice on its button, on a line of its own under its name", () => {
+        render(<JewelConfigurator config={shopDiamond} />);
+        const lines = (name: string, value: string) => Array.from(button(name, value).children)
+            .filter((line) => line.tagName === "SPAN")
+            .map((line) => [line.className, line.querySelector(".jewel-configurator__choice-text")?.textContent]);
+
+        expect(lines("Shape", "oval")).toEqual([
+            ["jewel-configurator__choice-name", "Oval"],
+            ["jewel-configurator__choice-price", "84,50 LEI"],
+        ]);
+        expect(lines("Certificare GIA", "0")).toEqual([
+            ["jewel-configurator__choice-name", "Cu certificare"],
+            ["jewel-configurator__choice-price", "324,54 LEI"],
+        ]);
+        // what is free, or not the shop's, has no price to show
+        expect(lines("Color", "brown")).toEqual([["jewel-configurator__choice-name", "Brown"]]);
+        expect(lines("Certificare GIA", "1")).toEqual([["jewel-configurator__choice-name", "Fara certificare"]]);
+        expect(lines("Diamond cut", "ideal")).toEqual([["jewel-configurator__choice-name", "Ideal"]]);
+    });
+
+    it("lays what is read of a choice over what says how wide it would like to be, which is not read", () => {
+        render(<JewelConfigurator config={shopDiamond} />);
+        const rooms = Array.from(document.querySelectorAll(".jewel-configurator__choice-room"));
+
+        expect(rooms.length).toBeGreaterThan(10);
+        for (const room of rooms) {
+            expect(room.getAttribute("aria-hidden")).toBe("true");
+            expect(room.nextElementSibling?.className).toBe("jewel-configurator__choice-text");
+            expect(room.nextElementSibling?.textContent).toBe(room.textContent);
+        }
+        // a choice is named once: by its name, and its price
+        expect(screen.getByRole("radio", {name: /^Oval\s*84,50 LEI$/})).toBe(choice("Shape", "oval"));
+    });
+
+    it("shares the room left on a line between its choices in proportion to how wide each would like to be", () => {
+        // what a line would like: 6px a letter (5px in a price, which is smaller), and 9px on each side
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            const letter = this.parentElement?.className === "jewel-configurator__choice-name" ? 6 : 5;
+            const wide = this.className === "jewel-configurator__choice-room" ? (this.textContent as string).length * letter + 18 : 0;
+            return new DOMRect(0, 0, wide, 0);
+        });
+        render(<JewelConfigurator config={shopDiamond} />);
+        const shares = (name: string) => choices(name).map((radio) => button(name, radio.value).style.flexGrow);
+
+        // the widest line of a choice is how wide the choice would like to be
+        expect(shares("Shape")).toEqual(["53", "63"]); // "Pară" over "100 LEI", "Oval" over "84,50 LEI": the prices are wider
+        expect(shares("Color")).toEqual(["48", "54"]); // "Brown", "VVS-SI"
+        expect(shares("Diamond cut")).toEqual(["48"]);
+
+        // and it is worked out again for the choices which come, and for a section which is brought back
+        choose("Jewelry", JewelryType.RING);
+        expect(shares("Metal")).toEqual(["42", "66", "54"]); // "Gold", "Platinum", "Silver"
+        fireEvent.click(header("Metal"));
+        fireEvent.click(header("Metal"));
+        expect(shares("Metal")).toEqual(["42", "66", "54"]);
+    });
+
+    it("shows a choice whole in a tooltip while the mouse is over it, when its button is too narrow for it", () => {
+        render(<JewelConfigurator config={shopDiamond} />);
+        squeeze("Shape", "oval");
+        squeeze("Certificare GIA", "1");
+        expect(tooltip()).toBeNull();
+
+        fireEvent.pointerEnter(button("Shape", "oval"), {pointerType: "mouse"});
+        expect(tooltip()?.textContent).toBe("Oval — 84,50 LEI");
+
+        fireEvent.pointerLeave(button("Shape", "oval"), {pointerType: "mouse"});
+        expect(tooltip()).toBeNull();
+
+        fireEvent.pointerEnter(button("Certificare GIA", "1"), {pointerType: "mouse"});
+        expect(tooltip()?.textContent).toBe("Fara certificare"); // free: there is no price to add
+
+        // a choice which says it all has nothing to add
+        fireEvent.pointerEnter(button("Shape", "pear"), {pointerType: "mouse"});
+        expect(tooltip()).toBeNull();
+        expect(button("Shape", "oval").hasAttribute("title")).toBe(false); // or the browser would add a tooltip of its own
+    });
+
+    it("says in the tooltip why a choice cannot be picked, when that is cut short too", () => {
+        vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockReturnValue([JewelrySlot.SLOT_TENSION]);
+        render(<JewelConfigurator config={diamond} />);
+        squeeze("Jewelry", "earring");
+
+        fireEvent.pointerEnter(button("Jewelry", "earring"), {pointerType: "mouse"});
+        expect(tooltip()?.textContent).toBe("Earring — not for this shape");
+    });
+
+    it("shows the tooltip of a choice which is cut short while it has the focus", () => {
+        render(<JewelConfigurator config={shopDiamond} />);
+        squeeze("Shape", "oval");
+
+        fireEvent.focus(choice("Shape", "oval"));
+        expect(tooltip()?.textContent).toBe("Oval — 84,50 LEI");
+
+        fireEvent.blur(choice("Shape", "oval"));
+        expect(tooltip()).toBeNull();
+
+        fireEvent.focus(choice("Shape", "pear")); // not cut short
+        expect(tooltip()).toBeNull();
+    });
+
+    it("shows the tooltip of a choice which is cut short once it is touched, and for a moment after", () => {
+        vi.useFakeTimers();
+        try {
+            const {container} = render(<JewelConfigurator config={shopDiamond} />);
+            const canvas = container.querySelector(".jewel-configurator__viewport") as HTMLElement;
+            const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+            const tap = (target: HTMLElement) => {
+                fireEvent.pointerDown(target, {pointerType: "touch"});
+                fireEvent.pointerUp(target, {pointerType: "touch"});
+                fireEvent.pointerLeave(target, {pointerType: "touch"}); // a finger leaves when it is lifted
+            };
+            squeeze("Shape", "oval");
+            squeeze("Size", "1");
+
+            // there is no hover on a touch screen
+            fireEvent.pointerEnter(button("Shape", "oval"), {pointerType: "touch"});
+            expect(tooltip()).toBeNull();
+
+            tap(button("Shape", "oval"));
+            expect(tooltip()?.textContent).toBe("Oval — 84,50 LEI");
+            wait(2000);
+            expect(tooltip()).not.toBeNull();
+            wait(1000);
+            expect(tooltip()).toBeNull();
+
+            // the next choice touched takes its place, cut short or not
+            tap(button("Shape", "oval"));
+            tap(button("Size", "1"));
+            expect(tooltip()?.textContent).toBe("1 carat — ≈ 2.500 LEI");
+            tap(button("Shape", "pear"));
+            expect(tooltip()).toBeNull();
+
+            // and so does a touch anywhere else
+            tap(button("Shape", "oval"));
+            tap(canvas);
+            expect(tooltip()).toBeNull();
+
+            // a mouse button going down on a choice is not a touch
+            fireEvent.pointerDown(button("Shape", "oval"), {pointerType: "mouse"});
+            expect(tooltip()).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("hangs the tooltip of a choice over the property panel, below the choice when there is no room above it", () => {
+        const {container} = render(<JewelConfigurator config={shopDiamond} />);
+        const place = (element: Element, left: number, top: number, width: number, height: number) =>
+            vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(left, top, width, height));
+        // a 400 × 300 stage at (300, 50) on the page, the property panel to the left of it
+        place(container.querySelector(".jewel-configurator__viewport") as Element, 300, 50, 400, 300);
+        place(button("Shape", "oval"), 110, 150, 60, 40);
+        place(button("Diamond cut", "ideal"), 110, 70, 180, 28);
+        squeeze("Shape", "oval");
+        squeeze("Diamond cut", "ideal");
+
+        fireEvent.pointerEnter(button("Shape", "oval"), {pointerType: "mouse"});
+        let shown = tooltip() as HTMLElement;
+        expect([shown.style.top, shown.style.left, shown.style.right]).toEqual(["100px", "-190px", ""]);
+        expect(shown.classList.contains("jewel-configurator__tooltip--below")).toBe(false);
+
+        // 20px from the top of the configurator: the tooltip would not fit above
+        fireEvent.pointerEnter(button("Diamond cut", "ideal"), {pointerType: "mouse"});
+        shown = tooltip() as HTMLElement;
+        expect([shown.style.top, shown.style.left, shown.style.right]).toEqual(["48px", "-190px", ""]);
+        expect(shown.classList.contains("jewel-configurator__tooltip--below")).toBe(true);
+    });
+
+    it("draws an icon in front of the sections it knows, and keeps its place in front of the others", () => {
+        render(<JewelConfigurator config={{...shopRing, otherNonRenderingAttributes: shopDiamond.otherNonRenderingAttributes}} />);
+        const icon = (name: string) => header(name).firstElementChild as HTMLElement;
+        const drawn = (name: string) => icon(name).querySelector("svg")?.getAttribute("data-icon") ?? null;
+
+        expect(titles().map((name) => [name, drawn(name)])).toEqual([
+            ["Jewelry", "jewelry"],
+            ["Setting", "setting"],
+            ["Metal", "metal"],
+            ["Diamond cut", "cut"],
+            ["Size", "size"],
+            ["Shape", "shape"],
+            ["Color", "color"],
+            ["Certificare GIA", null],
+            ["Engraving", null],
+        ]);
+        for (const name of titles()) {
+            // the same slot in front of every title, drawn in or not: the titles line up
+            expect(icon(name).className).toBe("jewel-configurator__section-icon");
+            expect(icon(name).getAttribute("aria-hidden")).toBe("true");
+            expect(icon(name).nextElementSibling?.textContent).toBe(name);
+        }
+        expect(icon("Engraving").childElementCount).toBe(0);
+    });
+
+    it("draws the metal as a square of gold and the colour as a ball of gold, each with a gradient of its own", () => {
+        render(
+            <>
+                <JewelConfigurator config={shopRing} />
+                <JewelConfigurator config={shopRing} />
+            </>,
+        );
+        const icons = (name: string) => Array.from(document.querySelectorAll(`svg[data-icon="${name}"]`));
+        const gradients = Array.from(document.querySelectorAll("linearGradient, radialGradient"));
+
+        for (const [name, shape, gradient] of [["metal", "rect", "linearGradient"], ["color", "circle", "radialGradient"]]) {
+            expect(icons(name)).toHaveLength(2);
+            for (const drawing of icons(name)) {
+                const paint = drawing.querySelector(gradient) as Element;
+                expect(drawing.querySelector(shape)?.getAttribute("fill")).toBe(`url(#${paint.id})`);
+                expect(paint.querySelector("stop:nth-child(2)")?.getAttribute("stop-color")).toBe("#f2c063"); // gold
+            }
+        }
+        // no two drawings share a gradient, on a page with several configurators either
+        expect(gradients).toHaveLength(4);
+        expect(new Set(gradients.map((gradient) => gradient.id)).size).toBe(4);
+    });
+
+    it("folds a section away and brings it back from its title, which says which way it is", () => {
+        const onConfigurationChange = vi.fn();
+        render(<JewelConfigurator config={shopDiamond} onConfigurationChange={onConfigurationChange} />);
+        const folded = (name: string) => header(name).parentElement?.classList.contains("jewel-configurator__section--collapsed");
+        choose("Shape", "oval");
+
+        expect(header("Shape").getAttribute("aria-expanded")).toBe("true");
+        expect(header("Shape").querySelector("svg.jewel-configurator__chevron")).toBeTruthy();
+        expect(folded("Shape")).toBe(false);
+        expect(header("Shape").querySelector(".jewel-configurator__section-value")).toBeNull();
+
+        fireEvent.click(header("Shape"));
+
+        expect(header("Shape").getAttribute("aria-expanded")).toBe("false");
+        expect(folded("Shape")).toBe(true);
+        expect(section("Shape")).toBeNull();
+        // what is picked stays in sight, and the rule stays under the title
+        expect(header("Shape").querySelector(".jewel-configurator__section-value")?.textContent).toBe("Oval");
+        expect(header("Shape").nextElementSibling?.tagName).toBe("HR");
+        // the other sections are left alone
+        expect(folded("Size")).toBe(false);
+        expect(section("Size")).toBeTruthy();
+
+        fireEvent.click(header("Certificare GIA"));
+        expect(section("Certificare GIA")).toBeNull();
+        expect(header("Certificare GIA").querySelector(".jewel-configurator__section-value")?.textContent).toBe("Cu certificare");
+
+        // a section stays folded while the options are hidden
+        fireEvent.click(screen.getByRole("button", {name: "Hide options"}));
+        fireEvent.click(screen.getByRole("button", {name: "Options"}));
+        expect(folded("Shape")).toBe(true);
+
+        fireEvent.click(header("Shape"));
+
+        expect(header("Shape").getAttribute("aria-expanded")).toBe("true");
+        expect(picked("Shape")).toEqual(["oval"]);
+        expect(folded("Certificare GIA")).toBe(true);
+        expect(onConfigurationChange).toHaveBeenCalledTimes(2); // folding is not configuring
+    });
+
+    it("paints the backdrop of the scene behind the property panel too", () => {
+        const {container} = render(<JewelConfigurator config={diamond} backgroundColor="#002243" />);
+        const root = container.querySelector(".jewel-configurator") as HTMLElement;
+        expect(root.style.backgroundColor).toBe("rgb(0, 34, 67)");
+
+        fireEvent.click(backdrop("White"));
+        expect(root.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    });
+
+    describe("the width of the property panel", () => {
+        /** What the page would lay out: how wide the panel would like to be, and how it was asked. */
+        const layout = {wanted: 240, asked: [] as string[], arrays: [] as string[][]};
+        const panel = () => document.querySelector(".jewel-configurator__panel") as HTMLElement;
+        /** The arrays of choices the panel holds only to be measured with: what each of their choices says. */
+        const sized = () => Array.from(document.querySelectorAll(".jewel-configurator__sizer > .jewel-configurator__choices"))
+            .map((array) => Array.from(array.children)
+                .map((cell) => Array.from(cell.querySelectorAll(".jewel-configurator__choice-text")).map((line) => line.textContent).join(" — ")));
+
+        beforeEach(() => {
+            layout.wanted = 240;
+            layout.asked = [];
+            layout.arrays = [];
+            vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+                if (this.className !== "jewel-configurator__panel") {
+                    return new DOMRect();
+                }
+                layout.asked.push(`${this.style.width} / ${this.style.maxWidth}`);
+                layout.arrays = sized();
+                return new DOMRect(0, 0, layout.wanted, 400);
+            });
+        });
+
+        it("is what the panel holds would like, worked out once: it does not move with what is picked", () => {
+            render(<JewelConfigurator config={shopDiamond} />);
+
+            // asked without the limits it has in the page: the stylesheet keeps it to half of the configurator
+            expect(layout.asked).toEqual(["max-content / none"]);
+            expect(panel().style.width).toBe("240px");
+            expect(panel().style.maxWidth).toBe("");
+
+            layout.wanted = 410; // what it holds changes: more sections, other choices
+            choose("Shape", "oval");
+            choose("Jewelry", JewelryType.RING);
+            choose("Metal", MetalTypes.METAL_PLATINUM);
+            choose("Certificare GIA", "1");
+            fireEvent.click(header("Size"));
+            fireEvent.click(backdrop("White"));
+
+            expect(panel().style.width).toBe("240px");
+            expect(layout.asked).toHaveLength(1);
+        });
+
+        it("is worked out with every array of choices a diamond may come to show, each as full as it gets", () => {
+            render(<JewelConfigurator config={shopDiamond} />);
+
+            const named = (slots: JewelrySlot[]) => slots.map((slot) => slot.charAt(0).toUpperCase() + slot.slice(1).replace(/-/g, " "));
+            // the settings of every shape on sale on every jewelry, the same ones once
+            const settings = [
+                ConfigurationResolver.getCompatibleSlots(DiamondShapes.SHAPE_PEAR, JewelryType.EARRING),
+                ConfigurationResolver.getCompatibleSlots(DiamondShapes.SHAPE_PEAR, JewelryType.RING),
+                ConfigurationResolver.getCompatibleSlots(DiamondShapes.SHAPE_OVAL, JewelryType.EARRING),
+                ConfigurationResolver.getCompatibleSlots(DiamondShapes.SHAPE_OVAL, JewelryType.RING),
+            ].map(named).filter((slots, index, all) => all.findIndex((other) => other.join() === slots.join()) === index);
+            expect(settings.length).toBeGreaterThan(1);
+            expect(settings[0]).toEqual(["6 prong", "Bezel", "Halo", "V prong tips"]);
+
+            expect(layout.arrays).toEqual([
+                ["Ideal"],
+                ["1 carat — ≈ 2.500 LEI", "2 carats — On demand"],
+                ["Pară — 100 LEI", "Oval — 84,50 LEI"],
+                ["Brown", "VVS-SI"],
+                // no jewelry is picked yet: its settings and its metals are not shown, and are counted in
+                ["Diamond only", "Earring — not for this shape", "Ring — not for this shape"],
+                ...settings,
+                ["Gold", "Platinum", "Silver"],
+                ["Cu certificare — 324,54 LEI", "Fara certificare"],
+                ["None"],
+            ]);
+
+            // they are only there to be measured with: not read, and gone once the width is known
+            expect(sized()).toEqual([]);
+            expect(document.querySelector(".jewel-configurator__sizer")).toBeNull();
+        });
+
+        it("is worked out with the diamonds that fit each jewelry of a jewelry product", () => {
+            // princess cuts are tension set, which only a ring can do; hearts go on anything
+            vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockImplementation((shape) => {
+                switch (shape) {
+                    case DiamondShapes.SHAPE_PRINCESS:
+                        return [JewelrySlot.SLOT_TENSION];
+                    case DiamondShapes.SHAPE_HEART:
+                        return [JewelrySlot.SLOT_FLUSH];
+                    default:
+                        return [];
+                }
+            });
+            render(<JewelConfigurator config={{...jewelry, jewelry: {jewelryMetalType: shopRing.jewelry.jewelryMetalType}} as ProductConfigurationChoices<string>} />);
+
+            expect(layout.arrays).toEqual([
+                ["Ideal"],
+                Object.values(DiamondCarats).map((carats) => `${carats} ct`),
+                ["Heart"], // on an earring
+                ["Heart", "Princess"], // on a ring
+                expect.arrayContaining(["Colorless", "Black"]),
+                ["Earring", "Ring"], // always a jewelry, and every one of them can be picked
+                [], // most shapes go on nothing here
+                ["Flush"],
+                ["Tension"],
+                ["Platinum 950 — 2.400 LEI", "Silver"],
+            ]);
+        });
+
+        it("is worked out with the bare diamond of a jewelry no diamond fits", () => {
+            vi.spyOn(DiamondCompatibility, "getCompatibleSlotsByDiamondShape").mockReturnValue([]);
+            render(<JewelConfigurator config={jewelry} />);
+
+            expect(layout.arrays[2]).toHaveLength(Object.values(DiamondShapes).length);
+            expect(layout.arrays[4]).toEqual(["Diamond only"]);
+            expect(layout.arrays).toHaveLength(6); // no setting to show, ever
+        });
+
+        it("holds the arrays to measure with until the width is known, unread", () => {
+            layout.wanted = 0;
+            render(<JewelConfigurator config={shopDiamond} />);
+            const sizer = document.querySelector(".jewel-configurator__sizer") as HTMLElement;
+
+            expect(sizer.getAttribute("aria-hidden")).toBe("true");
+            expect(sizer.parentElement).toBe(panel());
+            expect(sizer.querySelector("input")).toBeNull();
+            expect(screen.getAllByRole("radiogroup").some((group) => sizer.contains(group))).toBe(false);
+        });
+
+        it("rounds the width up, so that nothing is cut short for a fraction of a pixel", () => {
+            layout.wanted = 231.48;
+            render(<JewelConfigurator config={shopDiamond} />);
+            expect(panel().style.width).toBe("232px");
+        });
+
+        it("is kept while the options are hidden, and by the other props of the configurator", () => {
+            const {rerender} = render(<JewelConfigurator config={shopDiamond} />);
+            layout.wanted = 410;
+
+            fireEvent.click(screen.getByRole("button", {name: "Hide options"}));
+            fireEvent.click(screen.getByRole("button", {name: "Options"}));
+            expect(panel().style.width).toBe("240px");
+
+            rerender(<JewelConfigurator config={structuredClone(shopDiamond)} backgroundColor="#000" calculatePrice onConfigurationChange={vi.fn()} />);
+            expect(panel().style.width).toBe("240px");
+            expect(layout.asked).toHaveLength(1);
+        });
+
+        it("is worked out again when the product changes", () => {
+            const {rerender} = render(<JewelConfigurator config={shopDiamond} />);
+            layout.wanted = 180;
+
+            rerender(<JewelConfigurator config={shopRing} />);
+
+            // the width it had is not in the way of what it would like now
+            expect(layout.asked).toEqual(["max-content / none", "max-content / none"]);
+            expect(panel().style.width).toBe("180px");
+            // with what the new product may come to show
+            expect(layout.arrays).toContainEqual(["Platinum 950 — 2.400 EUR", "Silver"]);
+            expect(layout.arrays).not.toContainEqual(["Pară — 100 LEI", "Oval — 84,50 LEI"]);
+            expect(sized()).toEqual([]);
+        });
+
+        it("is worked out when the options are shown again, for a product which changed while they were hidden", () => {
+            const {rerender} = render(<JewelConfigurator config={shopDiamond} />);
+            layout.wanted = 180;
+            fireEvent.click(screen.getByRole("button", {name: "Hide options"}));
+            rerender(<JewelConfigurator config={shopRing} />);
+            expect(layout.asked).toHaveLength(1);
+
+            fireEvent.click(screen.getByRole("button", {name: "Options"}));
+            expect(panel().style.width).toBe("180px");
+        });
+
+        it("waits for the page to show the configurator, and is worked out then", () => {
+            layout.wanted = 0; // in a part of the page which is not shown: nothing is laid out
+            render(<JewelConfigurator config={shopDiamond} />);
+            expect(panel().style.width).toBe("");
+
+            choose("Shape", "oval");
+            expect(panel().style.width).toBe("");
+
+            // the page shows it: the configurator gets a size
+            layout.wanted = 240;
+            const observer = world.observers[0] as FakeResizeObserver;
+            act(() => observer.callback());
+            expect(panel().style.width).toBe("240px");
+            expect(lastScene().resize).toHaveBeenCalledTimes(1);
+
+            // and that was the once: the configurator resizing is not the product changing
+            layout.wanted = 410;
+            const asked = layout.asked.length;
+            act(() => observer.callback());
+            expect(panel().style.width).toBe("240px");
+            expect(layout.asked).toHaveLength(asked);
+        });
     });
 
     it("has rotate and zoom buttons", () => {
@@ -705,10 +1229,11 @@ describe("JewelConfigurator", () => {
     it("can hide the options to leave the whole area to the model", () => {
         render(<JewelConfigurator config={diamond} />);
         fireEvent.click(screen.getByRole("button", {name: "Hide options"}));
-        expect(screen.queryByLabelText("Shape")).toBeNull();
+        expect(section("Shape")).toBeNull();
+        expect(titles()).toEqual([]);
 
         fireEvent.click(screen.getByRole("button", {name: "Options"}));
-        expect(field("Shape")).toBeTruthy();
+        expect(section("Shape")).toBeTruthy();
     });
 
     it("tells the user when assets are loading or failed to load", () => {
@@ -955,9 +1480,12 @@ describe("JewelConfigurator", () => {
             </>,
         );
         expect(scenes()).toHaveLength(2);
-        const shapes = screen.getAllByLabelText("Shape") as HTMLSelectElement[];
-        fireEvent.change(shapes[0], {target: {value: "oval"}});
-        expect(shapes.map((select) => select.value)).toEqual(["oval", "heart"]);
+        const shapes = screen.getAllByRole("radiogroup", {name: "Shape"})
+            .map((group) => within(group).getAllByRole("radio") as HTMLInputElement[]);
+        fireEvent.click(shapes[0].find((radio) => radio.value === "oval") as HTMLInputElement);
+        // the choices of one configurator are not the alternatives of the other's
+        expect(shapes.map((radios) => radios.filter((radio) => radio.checked).map((radio) => radio.value))).toEqual([["oval"], ["heart"]]);
+        expect(new Set(shapes.map((radios) => radios[0].name)).size).toBe(2);
         expect(scenes()[1].setConfiguration).toHaveBeenCalledTimes(1);
 
         // each one has its own light
