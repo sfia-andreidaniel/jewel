@@ -56,7 +56,8 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # The package holds dist/ only (the compiled library and its single .d.ts file), not the assets.
+      # The package holds dist/ (the compiled library and its single .d.ts file), README.md and
+      # AGENT_GUIDE.md (how to embed the library, for an AI agent). It does not hold the assets.
       # A version that is already there is left alone, so a failed run can be run again.
       - name: Publish the npm package
         env:
