@@ -20,7 +20,8 @@ Use the Makefile: it switches to Node 26 (`.nvmrc`) through nvm before running p
 | `make build`   | builds the package into `dist/`                            |
 | `make assets`  | regenerates the 3D models in `assets/` with Blender        |
 
-`pnpm typecheck` checks the types of `src`, `tests`, `demo` and `tools`.
+`pnpm typecheck` checks the types of `src`, `tests`, `demo` and `tools`. `pnpm demo:build` builds
+the demo page into `demo/dist/`, with a copy of `assets/` in it.
 
 ## Layout
 
@@ -36,7 +37,8 @@ Use the Makefile: it switches to Node 26 (`.nvmrc`) through nvm before running p
 - `src/types/`: the enums and the types of the public API.
 - `assets/`: generated glTF models and JSON material definitions. Not part of the npm package.
 - `tools/blender/`: the Python scripts that generate `assets/`. `tools/release/`: version picking.
-- `demo/`: the demo page, two products of a shop. `tests/`: vitest, one file per class.
+- `demo/`: the demo page, two products of a shop, live at
+  https://sfia-andreidaniel.github.io/jewel/. `tests/`: vitest, one file per class.
 - `specs/`: what was asked for, one numbered file per feature.
 
 ## Rules
@@ -56,9 +58,11 @@ Use the Makefile: it switches to Node 26 (`.nvmrc`) through nvm before running p
   change the generator and run `make assets`.
 - **Public API.** A new export goes through `src/index.ts`. `three`, `react` and `react-dom` stay
   external to the bundle (`vite.config.ts`).
-- **Releases.** Every push to `main` publishes a new patch version
-  (`.github/workflows/release.yml`). Commit and push only when asked. The version in
-  `package.json` is not bumped for a patch release.
+- **Releases.** Every push to `main` publishes a new patch version, then deploys the demo page
+  to GitHub Pages (`.github/workflows/release.yml`). Commit and push only when asked. The version
+  in `package.json` is not bumped for a patch release.
+- **The demo runs under a sub-path.** On GitHub Pages it is served from `/jewel/`: in `demo/`,
+  build URLs from `import.meta.env.BASE_URL`, never from `/`.
 - **The repository is public.** No tokens, credentials or private data in commits, specs or docs.
 
 ## Code style

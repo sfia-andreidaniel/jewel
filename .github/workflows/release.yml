@@ -2,6 +2,7 @@ name: Release
 
 # Every push to main (a merge or a direct commit) is released: tested, built, published as an npm
 # package on GitHub Packages, and tagged with a GitHub release that carries the assets as a zip.
+# The demo page is then deployed to GitHub Pages.
 on:
   push:
     branches: [main]
@@ -78,3 +79,46 @@ jobs:
         run: |
           zip -r -q jewel-assets.zip assets
           gh release create "v$VERSION" jewel-assets.zip --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+
+  # The demo page (demo/), built from this commit and served with the assets on GitHub Pages. It
+  # waits for the release, so a commit that fails its tests does not reach the page.
+  demo:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write # the deployment
+      id-token: write # proves to GitHub Pages that the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/configure-pages@v6
+        id: pages
+
+      # The page is not at the root of its host: it is under /jewel, the path GitHub Pages gives.
+      - name: Build the demo
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: pnpm demo:build --base="$BASE_PATH/"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: demo/dist
+
+      - uses: actions/deploy-pages@v5
+        id: deployment

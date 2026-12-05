@@ -8,6 +8,8 @@ the package: they are downloaded separately and served by the site that embeds t
 
 The repository is public: the source code can be read and cloned from anywhere, without an account.
 
+Live demo: https://sfia-andreidaniel.github.io/jewel/
+
 | Document                         | For whom                                                              |
 |----------------------------------|-----------------------------------------------------------------------|
 | this file                        | people who embed the library, or work on it                           |
@@ -81,7 +83,8 @@ export function ProductPage() {
 ```
 
 The configurator fills the element it is placed in: give that element a height. `demo/` has a
-complete example with two products.
+complete example with two products, the one of the
+[live demo](https://sfia-andreidaniel.github.io/jewel/).
 
 | Prop                       | Default   | What it does                                                               |
 |----------------------------|-----------|----------------------------------------------------------------------------|
@@ -122,6 +125,9 @@ https://github.com/sfia-andreidaniel/jewel/blob/main/AGENT_GUIDE.md
 | `make build`   | builds the package into `dist/`                         |
 | `make assets`  | regenerates the 3D models in `assets/` with Blender     |
 
+`pnpm demo:build` builds the demo page into `demo/dist/`, with a copy of `assets/` in it, the way
+the release puts it on GitHub Pages.
+
 `README.md`, `AGENT_GUIDE.md` and `CLAUDE.md` are generated from the code. The Claude Code skill
 `sync-docs` ([.claude/skills/sync-docs/SKILL.md](.claude/skills/sync-docs/SKILL.md)) regenerates
 them after every change to the project, and `tests/docs.test.ts` fails, and with it the release,
@@ -137,6 +143,8 @@ Every push to `main`, a merge or a direct commit, is released by
 3. the library is built and published on GitHub Packages: `dist/` (the compiled library and its
    type definitions, a single `.d.ts` file), `README.md` and `AGENT_GUIDE.md`
 4. the commit is tagged `vX.Y.Z` and a GitHub release is created, with `jewel-assets.zip` attached
+5. the demo page is built from the same commit and deployed, with the assets, to GitHub Pages:
+   https://sfia-andreidaniel.github.io/jewel/
 
 The version is not committed back: `version` in `package.json` only says where the numbering
 starts. To start a new minor or major version, raise it by hand (`0.2.0`, `1.0.0`): the next

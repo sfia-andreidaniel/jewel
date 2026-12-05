@@ -2,6 +2,10 @@ import {ReactNode, useState} from "react";
 import {JewelConfigurator, ProductConfigurationChoices, ProductConfigurationEmitEventType} from "../src";
 import {diamondProduct, ringProduct} from "./products";
 
+// The assets are next to the page: at /assets on the dev server, under the path of the site
+// (/jewel/assets) on GitHub Pages.
+const assetsFolder = `${import.meta.env.BASE_URL}assets`;
+
 function MyComponentWhereIEmbedTheConfigurator({children, small}: {children: ReactNode; small?: boolean}) {
     return <div className={`configurator-root${small ? " configurator-root--small" : ""}`}>{children}</div>;
 }
@@ -14,7 +18,7 @@ function ProductPage({title, config, small}: {title: string; config: ProductConf
         <section>
             <h2>{title}</h2>
             <MyComponentWhereIEmbedTheConfigurator small={small}>
-                <JewelConfigurator assetsStaticFolderPrefix="/assets" config={config} onConfigurationChange={setFilters} calculatePrice />
+                <JewelConfigurator assetsStaticFolderPrefix={assetsFolder} config={config} onConfigurationChange={setFilters} calculatePrice />
             </MyComponentWhereIEmbedTheConfigurator>
             <pre data-testid="configuration">{JSON.stringify(filters, null, 2)}</pre>
         </section>
